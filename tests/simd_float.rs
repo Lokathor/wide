@@ -828,13 +828,9 @@ fn test_exp2() {
 
             match Unsigned::BITS {
                 32 => assert_float_eq!(actual, expected, max_ulp_diff = 1, dbg!(value)),
-                // `f64xN::exp2` has a large ULP difference
-                64 => assert_float_eq!(
-                    actual,
-                    expected,
-                    max_abs_diff = expected.abs() * 1e-12 + 1e-12,
-                    dbg!(value)
-                ),
+                // TODO(bug): `f64xN::exp2` has a large ULP difference. Not sure
+                // if this is acceptable or not.
+                64 => assert_float_eq!(actual, expected, max_ulp_diff = 2000, dbg!(value)),
                 _ => panic!(),
             }
         }
