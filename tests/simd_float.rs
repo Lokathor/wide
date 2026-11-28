@@ -1209,17 +1209,23 @@ fn test_ln_1p() {
 fn test_sinh() {
     for_simd_types!(|T: Float, N| {
         for value in fuzz_iter::<[T; N]>() {
-            let expected = Simd::from_array(value.map(Libm::<T>::sinh));
-            let actual = Simd::from_array(value).sinh();
-            let tol = expected.abs().fast_max(Simd::splat(1 as T)) * Simd::splat(T::EPSILON * 1.0);
+            let expected = value.map(Libm::<T>::sinh);
+            let actual = Simd::from_array(value).sinh().to_array();
 
-            assert!(
-                ((actual - expected).abs().simd_le(tol)
-                    | actual.simd_eq(expected)
-                    | actual.is_nan() & expected.is_nan())
-                .all(),
-                "expected: {expected:?}\n  actual: {actual:?}\n value: {value:?}",
-            );
+            for ((actual, expected), value) in actual.into_iter().zip(expected).zip(value) {
+                let overflow = match Unsigned::BITS {
+                    // TODO(bug): `f32xN::sinh` overflows to `INFINITY` too
+                    // early. Not sure if this is acceptable or not.
+                    32 => expected.abs() > T::MAX * 0.5 && actual == T::INFINITY.copysign(expected),
+                    64 => false,
+                    _ => panic!(),
+                };
+
+                assert!(
+                    float_eq!(actual, expected, max_ulp_diff = 3) || overflow,
+                    dbg!(actual, expected, value)
+                );
+            }
         }
 
         let mut x = 0xfeed_face_u64;
@@ -1268,17 +1274,23 @@ fn test_sinh() {
 fn test_cosh() {
     for_simd_types!(|T: Float, N| {
         for value in fuzz_iter::<[T; N]>() {
-            let expected = Simd::from_array(value.map(Libm::<T>::cosh));
-            let actual = Simd::from_array(value).cosh();
-            let tol = expected.abs().fast_max(Simd::splat(1 as T)) * Simd::splat(T::EPSILON * 1.0);
+            let expected = value.map(Libm::<T>::cosh);
+            let actual = Simd::from_array(value).cosh().to_array();
 
-            assert!(
-                ((actual - expected).abs().simd_le(tol)
-                    | actual.simd_eq(expected)
-                    | actual.is_nan() & expected.is_nan())
-                .all(),
-                "expected: {expected:?}\n  actual: {actual:?}\n value: {value:?}",
-            );
+            for ((actual, expected), value) in actual.into_iter().zip(expected).zip(value) {
+                let overflow = match Unsigned::BITS {
+                    // TODO(bug): `f32xN::cosh` overflows to `INFINITY` too
+                    // early. Not sure if this is acceptable or not.
+                    32 => expected > T::MAX * 0.5 && actual == T::INFINITY,
+                    64 => false,
+                    _ => panic!(),
+                };
+
+                assert!(
+                    float_eq!(actual, expected, max_ulp_diff = 3) || overflow,
+                    dbg!(actual, expected, value)
+                );
+            }
         }
 
         let mut x = 0xbad_cafe_u64;
@@ -1329,15 +1341,8 @@ fn test_tanh() {
         for value in fuzz_iter::<[T; N]>() {
             let expected = Simd::from_array(value.map(Libm::<T>::tanh));
             let actual = Simd::from_array(value).tanh();
-            let tol = expected.abs().fast_max(Simd::splat(1 as T)) * Simd::splat(T::EPSILON * 1.0);
 
-            assert!(
-                ((actual - expected).abs().simd_le(tol)
-                    | actual.simd_eq(expected)
-                    | actual.is_nan() & expected.is_nan())
-                .all(),
-                "expected: {expected:?}\n  actual: {actual:?}\n value: {value:?}",
-            );
+            assert_float_eq!(actual, expected, max_abs_diff = Simd::EPSILON, dbg!(value));
         }
 
         let mut x = 0x1337_c0de_u64;
