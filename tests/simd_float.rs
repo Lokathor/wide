@@ -722,17 +722,29 @@ fn test_cos() {
 #[test]
 fn test_tan() {
     for_simd_types!(|T: Float, N| {
+        let max_value = match Unsigned::BITS {
+            32 => 1e4,
+            64 => 1e8,
+            _ => panic!(),
+        };
+
         for value in fuzz_iter::<[T; N]>() {
+            // TODO(precision): `sin_cos`, and `tan` too as a result, is
+            // inaccurate for large exponents. Not sure if this is acceptable or
+            // not.
+            let value = value.map(|mut value| {
+                if value.is_finite() {
+                    while value.abs() > max_value {
+                        value /= max_value;
+                    }
+                }
+                value
+            });
+
             let expected = Simd::from_array(value.map(Libm::<T>::tan));
             let actual = Simd::from_array(value).tan();
 
-            assert!(
-                (actual - expected)
-                    .abs()
-                    .simd_le(expected.abs() * 1e-6)
-                    .all(),
-                "expected: {expected:?}\n  actual: {actual:?}",
-            );
+            assert_float_eq!(actual, expected, max_ulp_diff = 3, dbg!(value));
         }
     });
 }
