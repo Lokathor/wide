@@ -5,6 +5,7 @@ use wide::{
 };
 
 const ITERATIONS: usize = 1000;
+const ITERATIONS_MULTIPLIER_ARG_PREFIX: &str = "--fuzz-x";
 
 /// An iterator used to fuzz test `wide` functions.
 ///
@@ -16,6 +17,11 @@ const ITERATIONS: usize = 1000;
 /// For functions with unique edge cases, consider checking if this iterator
 /// covers those edge cases (via `.filter(_)`) then updating its implementation
 /// if necessary.
+///
+/// The CLI argument `--fuzz-x{N}` multiplies the number of iterations by `N`.
+/// When adding or updating a function, consider running
+/// `cargo test {your-fn} -- -- --fuzz-x100`, which could catch more edge cases.
+/// This is not done for all CI, as that would be too slow.
 #[expect(private_bounds)]
 pub fn fuzz_iter<T>() -> impl Iterator<Item = T>
 where
@@ -35,7 +41,22 @@ where
         state
     };
 
-    (0..ITERATIONS).map(move |iteration| T::get(iteration, &mut random_bits))
+    (0..ITERATIONS * iterations_multiplier())
+        .map(move |iteration| T::get(iteration % ITERATIONS, &mut random_bits))
+}
+
+fn iterations_multiplier() -> usize {
+    std::env::args()
+        .filter(|arg| arg.starts_with(ITERATIONS_MULTIPLIER_ARG_PREFIX))
+        .map(|arg| {
+            let trimmed_arg = &arg[ITERATIONS_MULTIPLIER_ARG_PREFIX.len()..];
+
+            trimmed_arg.parse::<usize>().unwrap_or_else(|_| {
+                panic!("invalid argument `{arg}`: expected integer after `{ITERATIONS_MULTIPLIER_ARG_PREFIX}`")
+            })
+        })
+        .next_back()
+        .unwrap_or(1)
 }
 
 trait Fuzz {
