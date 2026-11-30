@@ -67,13 +67,12 @@ macro_rules! float {
                 /// Represents what kind of random value to generate.
                 enum Kind {
                     AnyBitPattern,
-                    /// Any value with the exponent bits of `x`. Where `x` is a
+                    /// Any value with the exponent bits of `x`. If `x` is a
                     /// power of two, such values range from `x` to `2x`.
-                    ExponentOf($T),
+                    ExponentBitsOf($T),
                     PowerOfTwo,
-                    /// Halfway between two integers, meaning
-                    /// `x.fract().abs() == 0.5`.
-                    HalfWay,
+                    Integer,
+                    HalfWayBetweenIntegers,
                     Subnormal,
                     Nan,
                     SpecialConstant,
@@ -101,63 +100,79 @@ macro_rules! float {
                     // `asin_acos` and `exp`, where higher exponents return
                     // fallback values such as NaN.
                     200..300 => match random_bits() % 7 {
-                        0 => Kind::ExponentOf(0.125),
-                        1 => Kind::ExponentOf(0.25),
-                        2 => Kind::ExponentOf(0.5),
-                        3 => Kind::ExponentOf(1.0),
-                        4 => Kind::ExponentOf(1e2),
-                        5 => Kind::ExponentOf(1e4),
-                        6 => Kind::ExponentOf(1e6),
+                        0 => Kind::ExponentBitsOf(0.125),
+                        1 => Kind::ExponentBitsOf(0.25),
+                        2 => Kind::ExponentBitsOf(0.5),
+                        3 => Kind::ExponentBitsOf(1.0),
+                        4 => Kind::ExponentBitsOf(1e2),
+                        5 => Kind::ExponentBitsOf(1e4),
+                        6 => Kind::ExponentBitsOf(1e6),
                         7.. => unreachable!(),
                     },
                     // Mixing special values with ordinary values is
                     // important for functions such as `mul_add` and `powf`.
                     300..700 => match random_bits() % 80 {
                         0..50 => Kind::SpecialConstant,
-                        50..55 => Kind::PowerOfTwo,
-                        55..60 => Kind::HalfWay,
-                        60..73 => Kind::AnyBitPattern,
-                        73 => Kind::ExponentOf(0.125),
-                        74 => Kind::ExponentOf(0.25),
-                        75 => Kind::ExponentOf(0.5),
-                        76 => Kind::ExponentOf(1.0),
-                        77 => Kind::ExponentOf(1e2),
-                        78 => Kind::ExponentOf(1e4),
-                        79 => Kind::ExponentOf(1e6),
-                        5.. => unreachable!(),
+                        50..54 => Kind::PowerOfTwo,
+                        54..58 => Kind::Integer,
+                        58..61 => Kind::HalfWayBetweenIntegers,
+                        61..73 => Kind::AnyBitPattern,
+                        73 => Kind::ExponentBitsOf(0.125),
+                        74 => Kind::ExponentBitsOf(0.25),
+                        75 => Kind::ExponentBitsOf(0.5),
+                        76 => Kind::ExponentBitsOf(1.0),
+                        77 => Kind::ExponentBitsOf(1e2),
+                        78 => Kind::ExponentBitsOf(1e4),
+                        79 => Kind::ExponentBitsOf(1e6),
+                        80.. => unreachable!(),
                     },
                     // Mixing NaNs and subnormals is best done separately from
                     // the previous step so that many non-NaN, non-subnormal
                     // cases are covered.
                     700..1000 => match random_bits() % 100 {
                         0..20 => Kind::Nan,
-                        20..40 => Kind::Subnormal,
-                        40..55 => Kind::SpecialConstant,
-                        55..70 => Kind::PowerOfTwo,
-                        70..85 => Kind::HalfWay,
+                        20..39 => Kind::Subnormal,
+                        39..52 => Kind::SpecialConstant,
+                        52..63 => Kind::PowerOfTwo,
+                        63..74 => Kind::Integer,
+                        74..85 => Kind::HalfWayBetweenIntegers,
                         85..93 => Kind::AnyBitPattern,
-                        93 => Kind::ExponentOf(0.125),
-                        94 => Kind::ExponentOf(0.25),
-                        95 => Kind::ExponentOf(0.5),
-                        96 => Kind::ExponentOf(1.0),
-                        97 => Kind::ExponentOf(1e2),
-                        98 => Kind::ExponentOf(1e4),
-                        99 => Kind::ExponentOf(1e6),
-                        5.. => unreachable!(),
+                        93 => Kind::ExponentBitsOf(0.125),
+                        94 => Kind::ExponentBitsOf(0.25),
+                        95 => Kind::ExponentBitsOf(0.5),
+                        96 => Kind::ExponentBitsOf(1.0),
+                        97 => Kind::ExponentBitsOf(1e2),
+                        98 => Kind::ExponentBitsOf(1e4),
+                        99 => Kind::ExponentBitsOf(1e6),
+                        100.. => unreachable!(),
                     },
                     ITERATIONS.. => unreachable!(),
                 };
 
                 let result = match kind {
                     Kind::AnyBitPattern => Self::from_bits(random_bits() as $TUnsigned),
-                    Kind::ExponentOf(x) => Self::from_bits(
+                    Kind::ExponentBitsOf(x) => Self::from_bits(
                         (random_bits() as $TUnsigned & !$EXPONENT_MASK)
-                            + (x.to_bits() & $EXPONENT_MASK),
+                            | (x.to_bits() & $EXPONENT_MASK),
                     ),
                     Kind::PowerOfTwo => {
                         Self::from_bits(random_bits() as $TUnsigned & !$MANTISSA_MASK)
                     }
-                    Kind::HalfWay => {
+                    Kind::Integer => {
+                        let bits = random_bits() as $TUnsigned;
+
+                        // Only pick exponents where `x.fract() == 0.5` is
+                        // representable. `AnyBitPattern` already generates
+                        // plenty of integers of higher exponents.
+                        let exponent_bits = ((bits % $T::MANTISSA_DIGITS as $TUnsigned)
+                            << $MANTISSA_BITS)
+                            + ((0.5 as $T).to_bits() & $EXPONENT_MASK);
+
+                        let base = $T::from_bits((bits & !$EXPONENT_MASK) | exponent_bits);
+
+                        base.floor()
+                    }
+                    Kind::HalfWayBetweenIntegers => {
                         let bits = random_bits() as $TUnsigned;
 
                         // Only pick exponents where `x.fract() == 0.5` is representable
