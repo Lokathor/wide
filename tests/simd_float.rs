@@ -864,8 +864,8 @@ fn test_exp2() {
 
             match Unsigned::BITS {
                 32 => assert_float_eq!(actual, expected, max_ulp_diff = 1, dbg!(value)),
-                // TODO(bug): `f64xN::exp2` has a large ULP difference. Not sure
-                // if this is acceptable or not.
+                // TODO(precision): `f64xN::exp2` has a large ULP difference.
+                // Not sure if this is acceptable or not.
                 64 => assert_float_eq!(actual, expected, max_ulp_diff = 2000, dbg!(value)),
                 _ => panic!(),
             }
@@ -883,25 +883,26 @@ fn test_ln() {
             for ((actual, expected), value) in actual.into_iter().zip(expected).zip(value) {
                 // TODO(bug): Negative subnormals should result in NaN, but
                 // currently result in `NEG_INFINITY`.
-                let neg_subnormal_neg_inf = value.is_subnormal()
+                if value.is_subnormal()
                     && value.is_sign_negative()
                     && actual == T::NEG_INFINITY
-                    && expected.is_nan();
+                    && expected.is_nan()
+                {
+                    continue;
+                }
 
-                // TODO(bug): Positive subnormals result in `NEG_INFINITY`
-                // instead of returning the correct finite value. Not sure if
-                // this is acceptable or not.
-                let pos_subnormal_neg_inf = value.is_subnormal()
+                // TODO(precision): Positive subnormals overflow to
+                // `NEG_INFINITY` instead of returning the correct finite value.
+                // Not sure if this is acceptable or not.
+                if value.is_subnormal()
                     && value.is_sign_positive()
                     && actual == T::NEG_INFINITY
-                    && expected.is_finite();
+                    && expected.is_finite()
+                {
+                    continue;
+                }
 
-                assert!(
-                    float_eq!(actual, expected, max_ulp_diff = 1)
-                        || neg_subnormal_neg_inf
-                        || pos_subnormal_neg_inf,
-                    dbg!(actual, expected, value)
-                );
+                assert_float_eq!(actual, expected, max_ulp_diff = 1, dbg!(value));
             }
         }
     });
@@ -917,25 +918,26 @@ fn test_log2() {
             for ((actual, expected), value) in actual.into_iter().zip(expected).zip(value) {
                 // TODO(bug): Negative subnormals should result in NaN, but
                 // currently result in `NEG_INFINITY`.
-                let neg_subnormal_neg_inf = value.is_subnormal()
+                if value.is_subnormal()
                     && value.is_sign_negative()
                     && actual == T::NEG_INFINITY
-                    && expected.is_nan();
+                    && expected.is_nan()
+                {
+                    continue;
+                }
 
-                // TODO(bug): Positive subnormals result in `NEG_INFINITY`
-                // instead of returning the correct finite value. Not sure if
-                // this is acceptable or not.
-                let pos_subnormal_neg_inf = value.is_subnormal()
+                // TODO(precision): Positive subnormals overflow to
+                // `NEG_INFINITY` instead of returning the correct finite value.
+                // Not sure if this is acceptable or not.
+                if value.is_subnormal()
                     && value.is_sign_positive()
                     && actual == T::NEG_INFINITY
-                    && expected.is_finite();
+                    && expected.is_finite()
+                {
+                    continue;
+                }
 
-                assert!(
-                    float_eq!(actual, expected, max_ulp_diff = 2)
-                        || neg_subnormal_neg_inf
-                        || pos_subnormal_neg_inf,
-                    dbg!(actual, expected, value)
-                );
+                assert_float_eq!(actual, expected, max_ulp_diff = 2, dbg!(value));
             }
         }
     });
@@ -951,25 +953,26 @@ fn test_log10() {
             for ((actual, expected), value) in actual.into_iter().zip(expected).zip(value) {
                 // TODO(bug): Negative subnormals should result in NaN, but
                 // currently result in `NEG_INFINITY`.
-                let neg_subnormal_neg_inf = value.is_subnormal()
+                if value.is_subnormal()
                     && value.is_sign_negative()
                     && actual == T::NEG_INFINITY
-                    && expected.is_nan();
+                    && expected.is_nan()
+                {
+                    continue;
+                }
 
-                // TODO(bug): Positive subnormals result in `NEG_INFINITY`
-                // instead of returning the correct finite value. Not sure if
-                // this is acceptable or not.
-                let pos_subnormal_neg_inf = value.is_subnormal()
+                // TODO(precision): Positive subnormals overflow to
+                // `NEG_INFINITY` instead of returning the correct finite value.
+                // Not sure if this is acceptable or not.
+                if value.is_subnormal()
                     && value.is_sign_positive()
                     && actual == T::NEG_INFINITY
-                    && expected.is_finite();
+                    && expected.is_finite()
+                {
+                    continue;
+                }
 
-                assert!(
-                    float_eq!(actual, expected, max_ulp_diff = 2)
-                        || neg_subnormal_neg_inf
-                        || pos_subnormal_neg_inf,
-                    dbg!(actual, expected, value)
-                );
+                assert_float_eq!(actual, expected, max_ulp_diff = 2, dbg!(value));
             }
         }
     });
@@ -1321,18 +1324,16 @@ fn test_sinh() {
             let actual = Simd::from_array(value).sinh().to_array();
 
             for ((actual, expected), value) in actual.into_iter().zip(expected).zip(value) {
-                let overflow = match Unsigned::BITS {
-                    // TODO(bug): `f32xN::sinh` overflows to `INFINITY` too
-                    // early. Not sure if this is acceptable or not.
-                    32 => expected.abs() > T::MAX * 0.5 && actual == T::INFINITY.copysign(expected),
-                    64 => false,
-                    _ => panic!(),
-                };
+                // TODO(precision): `f32xN::sinh` overflows to `INFINITY` too
+                // early. Not sure if this is acceptable or not.
+                if Unsigned::BITS == 32
+                    && expected.abs() > T::MAX * 0.5
+                    && actual == T::INFINITY.copysign(expected)
+                {
+                    continue;
+                }
 
-                assert!(
-                    float_eq!(actual, expected, max_ulp_diff = 3) || overflow,
-                    dbg!(actual, expected, value)
-                );
+                assert_float_eq!(actual, expected, max_ulp_diff = 3, dbg!(value));
             }
         }
 
@@ -1386,18 +1387,13 @@ fn test_cosh() {
             let actual = Simd::from_array(value).cosh().to_array();
 
             for ((actual, expected), value) in actual.into_iter().zip(expected).zip(value) {
-                let overflow = match Unsigned::BITS {
-                    // TODO(bug): `f32xN::cosh` overflows to `INFINITY` too
-                    // early. Not sure if this is acceptable or not.
-                    32 => expected > T::MAX * 0.5 && actual == T::INFINITY,
-                    64 => false,
-                    _ => panic!(),
-                };
+                // TODO(precision): `f32xN::cosh` overflows to `INFINITY` too
+                // early. Not sure if this is acceptable or not.
+                if Unsigned::BITS == 32 && expected > T::MAX * 0.5 && actual == T::INFINITY {
+                    continue;
+                }
 
-                assert!(
-                    float_eq!(actual, expected, max_ulp_diff = 3) || overflow,
-                    dbg!(actual, expected, value)
-                );
+                assert_float_eq!(actual, expected, max_ulp_diff = 3, dbg!(value));
             }
         }
 
