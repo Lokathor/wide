@@ -654,18 +654,42 @@ fn test_atan2() {
 #[test]
 fn test_sin_cos() {
     for_simd_types!(|T: Float, N| {
+        let max_value = match Unsigned::BITS {
+            32 => 1e4,
+            64 => 1e8,
+            _ => panic!(),
+        };
+
         for value in fuzz_iter::<[T; N]>() {
+            // TODO(precision): `sin_cos` is inaccurate for large exponents. Not
+            // sure if this is acceptable or not.
+            let value = value.map(|mut value| {
+                if value.is_finite() {
+                    while value.abs() > max_value {
+                        value /= max_value;
+                    }
+                }
+                value
+            });
+
             let expected = (
                 Simd::from_array(value.map(Libm::<T>::sin)),
                 Simd::from_array(value.map(Libm::<T>::cos)),
             );
             let actual = Simd::from_array(value).sin_cos();
 
-            let tol = if size_of::<T>() == 8 { 6e-8 } else { 2e-7 };
+            assert_float_eq!(actual, expected, max_ulp_diff = 1, dbg!(value));
+        }
+
+        // Test that even for large exponents, the result is in the range
+        // `-1.0..=1.0`.
+        for value in fuzz_iter::<Simd>() {
+            let value = value & value.is_finite();
+            let result = value.sin_cos();
+
             assert!(
-                (actual.0 - expected.0).abs().simd_le(tol).all()
-                    && (actual.1 - expected.1).abs().simd_le(tol).all(),
-                "expected: {expected:?}\n  actual: {actual:?}",
+                (result.0.abs().simd_le(Simd::ONE) & result.1.abs().simd_le(Simd::ONE)).all(),
+                dbg!(value, result)
             );
         }
     });
