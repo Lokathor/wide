@@ -943,7 +943,7 @@ fn test_fract() {
 }
 
 #[test]
-fn test_fast_mul_add() {
+fn test_mul_add() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in simd_chunks!(
             [
@@ -972,8 +972,7 @@ fn test_fast_mul_add() {
             ],
         ) {
             let expected = Simd::from_array(std::array::from_fn(|i| value[i].mul_add(a[i], b[i])));
-            let actual =
-                Simd::from_array(value).fast_mul_add(Simd::from_array(a), Simd::from_array(b));
+            let actual = Simd::from_array(value).mul_add(Simd::from_array(a), Simd::from_array(b));
 
             assert!(
                 (actual - expected)
@@ -999,7 +998,7 @@ fn test_fast_mul_add() {
 }
 
 #[test]
-fn test_fast_mul_neg_add() {
+fn test_mul_neg_add() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in simd_chunks!(
             [
@@ -1029,7 +1028,7 @@ fn test_fast_mul_neg_add() {
         ) {
             let expected = Simd::from_array(std::array::from_fn(|i| b[i] - value[i] * a[i]));
             let actual =
-                Simd::from_array(value).fast_mul_neg_add(Simd::from_array(a), Simd::from_array(b));
+                Simd::from_array(value).mul_neg_add(Simd::from_array(a), Simd::from_array(b));
 
             assert!(
                 (actual - expected)
@@ -1043,7 +1042,7 @@ fn test_fast_mul_neg_add() {
 }
 
 #[test]
-fn test_fast_mul_sub() {
+fn test_mul_sub() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in simd_chunks!(
             [
@@ -1072,8 +1071,7 @@ fn test_fast_mul_sub() {
             ],
         ) {
             let expected = Simd::from_array(std::array::from_fn(|i| value[i] * a[i] - b[i]));
-            let actual =
-                Simd::from_array(value).fast_mul_sub(Simd::from_array(a), Simd::from_array(b));
+            let actual = Simd::from_array(value).mul_sub(Simd::from_array(a), Simd::from_array(b));
 
             assert!(
                 (actual - expected)
@@ -1087,7 +1085,7 @@ fn test_fast_mul_sub() {
 }
 
 #[test]
-fn test_fast_mul_neg_sub() {
+fn test_mul_neg_sub() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in simd_chunks!(
             [
@@ -1117,7 +1115,7 @@ fn test_fast_mul_neg_sub() {
         ) {
             let expected = Simd::from_array(std::array::from_fn(|i| -value[i] * a[i] - b[i]));
             let actual =
-                Simd::from_array(value).fast_mul_neg_sub(Simd::from_array(a), Simd::from_array(b));
+                Simd::from_array(value).mul_neg_sub(Simd::from_array(a), Simd::from_array(b));
 
             assert!(
                 (actual - expected)
