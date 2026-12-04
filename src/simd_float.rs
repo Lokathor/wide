@@ -1040,8 +1040,8 @@ macro_rules! impl_simd_float {
       /// add operations, resulting in two rounding errors.
       #[inline]
       #[must_use]
-      pub fn fast_mul_add(self, a: Self, b: Self) -> Self {
-        self.fast_mul_add_backend(a, b)
+      pub fn mul_add(self, a: Self, b: Self) -> Self {
+        self.mul_add_backend(a, b)
       }
 
       /// Fused multiply-sub. Computes `(self * a) - b`.
@@ -1051,8 +1051,8 @@ macro_rules! impl_simd_float {
       /// add operations, resulting in two rounding errors.
       #[inline]
       #[must_use]
-      pub fn fast_mul_sub(self, a: Self, b: Self) -> Self {
-        self.fast_mul_sub_backend(a, b)
+      pub fn mul_sub(self, a: Self, b: Self) -> Self {
+        self.mul_sub_backend(a, b)
       }
 
       /// Fused multiply-negate-add. Computes `-(self * a) + b`.
@@ -1062,8 +1062,8 @@ macro_rules! impl_simd_float {
       /// add operations, resulting in two rounding errors.
       #[inline]
       #[must_use]
-      pub fn fast_mul_neg_add(self, a: Self, b: Self) -> Self {
-        self.fast_mul_neg_add_backend(a, b)
+      pub fn mul_neg_add(self, a: Self, b: Self) -> Self {
+        self.mul_neg_add_backend(a, b)
       }
 
       /// Fused multiply-negate-sub. Computes `-(self * a) - b`.
@@ -1073,8 +1073,8 @@ macro_rules! impl_simd_float {
       /// add operations, resulting in two rounding errors.
       #[inline]
       #[must_use]
-      pub fn fast_mul_neg_sub(self, a: Self, b: Self) -> Self {
-        self.fast_mul_neg_sub_backend(a, b)
+      pub fn mul_neg_sub(self, a: Self, b: Self) -> Self {
+        self.mul_neg_sub_backend(a, b)
       }
 
       /// Calculates Euclidean division, the matching function for
