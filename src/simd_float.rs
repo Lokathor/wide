@@ -1040,8 +1040,8 @@ macro_rules! impl_simd_float {
       /// add operations, resulting in two rounding errors.
       #[inline]
       #[must_use]
-      pub fn fast_mul_add(self, a: Self, b: Self) -> Self {
-        self.fast_mul_add_backend(a, b)
+      pub fn mul_add(self, a: Self, b: Self) -> Self {
+        self.mul_add_backend(a, b)
       }
 
       /// Fused multiply-sub. Computes `(self * a) - b`.
@@ -1051,8 +1051,8 @@ macro_rules! impl_simd_float {
       /// add operations, resulting in two rounding errors.
       #[inline]
       #[must_use]
-      pub fn fast_mul_sub(self, a: Self, b: Self) -> Self {
-        self.fast_mul_sub_backend(a, b)
+      pub fn mul_sub(self, a: Self, b: Self) -> Self {
+        self.mul_sub_backend(a, b)
       }
 
       /// Fused multiply-negate-add. Computes `-(self * a) + b`.
@@ -1062,8 +1062,8 @@ macro_rules! impl_simd_float {
       /// add operations, resulting in two rounding errors.
       #[inline]
       #[must_use]
-      pub fn fast_mul_neg_add(self, a: Self, b: Self) -> Self {
-        self.fast_mul_neg_add_backend(a, b)
+      pub fn mul_neg_add(self, a: Self, b: Self) -> Self {
+        self.mul_neg_add_backend(a, b)
       }
 
       /// Fused multiply-negate-sub. Computes `-(self * a) - b`.
@@ -1073,8 +1073,8 @@ macro_rules! impl_simd_float {
       /// add operations, resulting in two rounding errors.
       #[inline]
       #[must_use]
-      pub fn fast_mul_neg_sub(self, a: Self, b: Self) -> Self {
-        self.fast_mul_neg_sub_backend(a, b)
+      pub fn mul_neg_sub(self, a: Self, b: Self) -> Self {
+        self.mul_neg_sub_backend(a, b)
       }
 
       /// Calculates Euclidean division, the matching function for
@@ -1458,80 +1458,6 @@ macro_rules! impl_simd_float {
       #[deprecated(since = "1.8.0", note = "renamed to `flipsign`")]
       pub fn flip_signs(self, sign: Self) -> Self {
         self.flipsign(sign)
-      }
-
-      /// Fused multiply-add. Computes `(self * a) + b`.
-      ///
-      /// If there is hardware FMA support, this computes the result with only
-      /// one rounding error. If not, this falls back to separate multiply and
-      /// add operations, resulting in two rounding errors.
-      ///
-      /// This function has been deprecated and renamed to [`fast_mul_add`]. The
-      /// name `mul_add` was problematic because the `std` function `mul_add`
-      /// has different behavior than this function.
-      ///
-      /// [`fast_mul_add`]: Self::fast_mul_add
-      #[inline]
-      #[must_use]
-      #[deprecated(since = "1.8.0", note = "renamed to `fast_mul_add`")]
-      pub fn mul_add(self, a: Self, b: Self) -> Self {
-        self.fast_mul_add(a, b)
-      }
-
-      /// Fused multiply-sub. Computes `(self * a) - b`.
-      ///
-      /// If there is hardware FMA support, this computes the result with only
-      /// one rounding error. If not, this falls back to separate multiply and
-      /// add operations, resulting in two rounding errors.
-      ///
-      /// This function has been deprecated and renamed to [`fast_mul_sub`]. The
-      /// name `mul_sub` was problematic because the `std` function `mul_add`
-      /// has different behavior than this library's `mul_add` function.
-      ///
-      /// [`fast_mul_sub`]: Self::fast_mul_sub
-      #[inline]
-      #[must_use]
-      #[deprecated(since = "1.8.0", note = "renamed to `fast_mul_sub`")]
-      pub fn mul_sub(self, a: Self, b: Self) -> Self {
-        self.fast_mul_sub(a, b)
-      }
-
-      /// Fused multiply-negate-add. Computes `-(self * a) + b`.
-      ///
-      /// If there is hardware FMA support, this computes the result with only
-      /// one rounding error. If not, this falls back to separate multiply and
-      /// add operations, resulting in two rounding errors.
-      ///
-      /// This function has been deprecated and renamed to [`fast_mul_neg_add`].
-      /// The name `mul_neg_add` was problematic because the `std` function
-      /// `mul_add` has different behavior than this library's `mul_add`
-      /// function.
-      ///
-      /// [`fast_mul_neg_add`]: Self::fast_mul_neg_add
-      #[inline]
-      #[must_use]
-      #[deprecated(since = "1.8.0", note = "renamed to `fast_mul_neg_add`")]
-      pub fn mul_neg_add(self, a: Self, b: Self) -> Self {
-        self.fast_mul_neg_add(a, b)
-      }
-
-      /// Fused multiply-negate-sub. Computes `-(self * a) - b`.
-      ///
-      /// If there is hardware FMA support, this computes the result with only
-      /// one rounding error. If not, this falls back to separate multiply and
-      /// add operations, resulting in two rounding errors.
-      ///
-      /// This function has been deprecated and renamed to [`fast_mul_neg_sub`].
-      /// The name `mul_neg_sub` was problematic because the `std` function
-      /// `mul_add` has different behavior than this library's `mul_add`
-      /// function.
-      ///
-      /// [`fast_mul_neg_sub`]: Self::fast_mul_neg_sub
-      #[inline]
-      #[must_use]
-      #[deprecated(since = "1.8.0", note = "renamed to `fast_mul_neg_sub`")]
-      pub fn mul_neg_sub(self, a: Self, b: Self) -> Self {
-        self.fast_mul_neg_sub(a, b)
       }
 
       /// Raises each element of the number `self` to the scalar floating point

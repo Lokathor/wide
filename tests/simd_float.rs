@@ -456,13 +456,13 @@ fn test_fract() {
 }
 
 #[test]
-fn test_fast_mul_add() {
+fn test_mul_add() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[[T; N]; 3]>() {
             let expected_unfused = std::array::from_fn::<T, N, _>(|i| value[i] * a[i] + b[i]);
             let expected_fused = std::array::from_fn::<T, N, _>(|i| value[i].mul_add(a[i], b[i]));
             let actual = Simd::from_array(value)
-                .fast_mul_add(Simd::from_array(a), Simd::from_array(b))
+                .mul_add(Simd::from_array(a), Simd::from_array(b))
                 .to_array();
 
             assert!(
@@ -484,12 +484,12 @@ fn test_fast_mul_add() {
 }
 
 #[test]
-fn test_fast_mul_neg_add() {
+fn test_mul_neg_add() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[Simd; 3]>() {
             assert_float_eq!(
-                value.fast_mul_neg_add(a, b),
-                value.fast_mul_add(-a, b),
+                value.mul_neg_add(a, b),
+                value.mul_add(-a, b),
                 dbg!(value, a, b)
             );
         }
@@ -497,25 +497,21 @@ fn test_fast_mul_neg_add() {
 }
 
 #[test]
-fn test_fast_mul_sub() {
+fn test_mul_sub() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[Simd; 3]>() {
-            assert_float_eq!(
-                value.fast_mul_sub(a, b),
-                value.fast_mul_add(a, -b),
-                dbg!(value, a, b)
-            );
+            assert_float_eq!(value.mul_sub(a, b), value.mul_add(a, -b), dbg!(value, a, b));
         }
     });
 }
 
 #[test]
-fn test_fast_mul_neg_sub() {
+fn test_mul_neg_sub() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[Simd; 3]>() {
             assert_float_eq!(
-                value.fast_mul_neg_sub(a, b),
-                value.fast_mul_add(-a, -b),
+                value.mul_neg_sub(a, b),
+                value.mul_add(-a, -b),
                 dbg!(value, a, b)
             );
         }

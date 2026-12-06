@@ -39,8 +39,9 @@
 
 ### Changed
 
-* [#339](https://github.com/Lokathor/wide/pull/339): Rename various functions
-  (for a precise list, see the PR description)
+* [#339](https://github.com/Lokathor/wide/pull/339),
+  [#411](https://github.com/Lokathor/wide/pull/411): Rename multiple functions
+  (for a precise list, see the first PR's description)
 
 * [#355](https://github.com/Lokathor/wide/pull/355): Remove the `safe_arch`
   dependency
