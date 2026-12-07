@@ -7,6 +7,9 @@
 
 ### Added
 
+* [#413](https://github.com/Lokathor/wide/pull/413): Add the Nightly-only
+  `nightly_wasm64` cargo feature to support `wasm64` with `simd128`
+
 * [#332](https://github.com/Lokathor/wide/pull/332): Add `replace_const` and
   `extract_const` functions
 
