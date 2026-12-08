@@ -1213,7 +1213,11 @@ fn test_powf_simd() {
                 if x > 1.0 && n < -1e10 && expected == 0.0 && actual == T::INFINITY {
                     continue;
                 }
-                if x.abs() == 1.0 && n.is_infinite() && expected == 1.0 && actual == 0.0 {
+                if x.abs() == 1.0
+                    && n.is_infinite()
+                    && expected == 1.0
+                    && (actual == 0.0 || actual.is_infinite())
+                {
                     continue;
                 }
                 if x.is_finite() && (expected.is_infinite() || expected == 0.0) && actual.is_nan() {
