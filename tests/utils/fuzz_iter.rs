@@ -4,7 +4,7 @@ use wide::{
     u32x16, u64x2, u64x4, u64x8,
 };
 
-const ITERATIONS: usize = 1000;
+const DEFAULT_ITERATIONS: usize = 1000;
 const ITERATIONS_MULTIPLIER_ARG_PREFIX: &str = "--fuzz-x";
 
 /// An iterator used to fuzz test `wide` functions.
@@ -41,8 +41,8 @@ where
         state
     };
 
-    (0..ITERATIONS * iterations_multiplier())
-        .map(move |iteration| T::get(iteration % ITERATIONS, &mut random_bits))
+    (0..DEFAULT_ITERATIONS * iterations_multiplier())
+        .map(move |iteration| T::get(iteration, &mut random_bits))
 }
 
 fn iterations_multiplier() -> usize {
@@ -167,7 +167,7 @@ macro_rules! float {
                         99 => Kind::ExponentBitsOf(1e6),
                         100.. => unreachable!(),
                     },
-                    ITERATIONS.. => unreachable!(),
+                    1000.. => unreachable!(),
                 };
 
                 let result = match kind {
@@ -265,7 +265,7 @@ macro_rules! integer {
                     // Cover large values using uniform distribution in order to
                     // cover overflow cases for functions such as `add`.
                     500..1000 => random_bits() as Self,
-                    ITERATIONS.. => unreachable!(),
+                    1000.. => unreachable!(),
                 }
             }
         }
