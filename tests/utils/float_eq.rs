@@ -1,13 +1,18 @@
 use wide::{f32x4, f32x8, f32x16, f64x2, f64x4, f64x8, u32x4, u32x8, u32x16, u64x2, u64x4, u64x8};
 
-/// Checks float-equality for two values and returns a `bool`.
+/// An equality check with different rules than the `==` operator, tailored for
+/// SIMD-float tests.
 ///
-/// - By default, this treats `-0.0` and `0.0` as not equal. Passing
-///   `0.0 = -0.0` after the two arguments overrides this.
 /// - This treats all NaNs as equal to each other. This is because most `wide`
 ///   functions do not guarantee anything about returned NaN bit patterns.
+/// - By default, this treats `-0.0` and `0.0` as not equal. Passing
+///   `0.0 = -0.0` after the two arguments overrides this.
 /// - Passing `max_abs_diff = _` checks for approximate equality instead of
-///   exact.
+///   exact. If either value or `max_abs_diff` are non-finite, exact equality is
+///   used. This automatically treats `0.0` and `-0.0` as equal.
+/// - Passing `max_ulp_diff = _` checks for ULPs-based equality instead of
+///   exact. If either value is non-finite, exact equality is used. This
+///   automatically treats `0.0` and `-0.0` as equal.
 macro_rules! float_eq {
     ($left:expr, $right:expr $(,)?) => {
         crate::utils::FloatEq::float_eq($left, $right, false)
@@ -63,7 +68,22 @@ macro_rules! float {
             }
 
             fn ulp_diff(self, other: Self) -> Self::Unsigned {
-                self.to_bits().abs_diff(other.to_bits())
+                let self_bits = if self.is_sign_negative() {
+                    self.abs().to_bits().cast_signed().strict_neg()
+                } else {
+                    self.abs().to_bits().cast_signed()
+                };
+                let other_bits = if other.is_sign_negative() {
+                    other.abs().to_bits().cast_signed().strict_neg()
+                } else {
+                    other.abs().to_bits().cast_signed()
+                };
+
+                if self.is_finite() && other.is_finite() {
+                    self_bits.abs_diff(other_bits)
+                } else {
+                    $TUnsigned::MAX
+                }
             }
 
             fn bit_eq(self, other: Self) -> bool {
@@ -81,16 +101,19 @@ macro_rules! float {
             fn float_abs_diff_eq(self, other: Self, max_abs_diff: Self) -> bool {
                 self == other
                     || (self.is_nan() && other.is_nan())
-                    || (self - other).abs() <= max_abs_diff
+                    || (self.is_finite()
+                        && other.is_finite()
+                        && max_abs_diff.is_finite()
+                        && (self - other).abs() <= max_abs_diff)
             }
 
             fn float_ulp_diff_eq(self, other: Self, max_ulp_diff: u32) -> bool {
                 if self.is_nan() || other.is_nan() {
                     self.is_nan() && other.is_nan()
-                } else if self.is_sign_positive() != other.is_sign_positive() {
+                } else if self.is_infinite() || other.is_infinite() {
                     self == other
                 } else {
-                    self.to_bits().abs_diff(other.to_bits()) <= max_ulp_diff as $TUnsigned
+                    self.ulp_diff(other) <= max_ulp_diff as $TUnsigned
                 }
             }
         }
@@ -208,6 +231,29 @@ mod tests {
     use crate::utils::FloatEq;
 
     #[test]
+    fn test_ulp_diff() {
+        assert_eq!((-0.0f32).ulp_diff(0.0), 0);
+        assert_eq!(0.0f32.ulp_diff(-0.0), 0);
+
+        for x in [-1.0f32, -0.0, 0.0, 1.0] {
+            for steps in 0..10 {
+                let mut x_stepped_up = x;
+                for _ in 0..steps {
+                    x_stepped_up = x_stepped_up.next_up();
+                }
+
+                let mut x_stepped_down = x;
+                for _ in 0..steps {
+                    x_stepped_down = x_stepped_down.next_down();
+                }
+
+                assert_eq!(x.ulp_diff(x_stepped_up), steps);
+                assert_eq!(x.ulp_diff(x_stepped_down), steps);
+            }
+        }
+    }
+
+    #[test]
     fn test_bit_eq() {
         assert!(1.0f32.bit_eq(1.0));
         assert!(!1.0f32.bit_eq(1.0f32.next_up()));
@@ -226,6 +272,7 @@ mod tests {
         assert!(!float_eq!(0.0, -0.0));
         assert!(!float_eq!(-0.0, 0.0));
         assert!(float_eq!(f32::NAN, f32::NAN));
+        assert!(!float_eq!(1f32, 1f32.next_up()));
 
         assert!(float_eq!(1.0, 1.0, 0.0 = -0.0));
         assert!(!float_eq!(1.0, 2.0, 0.0 = -0.0));
@@ -234,7 +281,11 @@ mod tests {
         assert!(float_eq!(0.0, -0.0, 0.0 = -0.0));
         assert!(float_eq!(-0.0, 0.0, 0.0 = -0.0));
         assert!(float_eq!(f32::NAN, f32::NAN, 0.0 = -0.0));
+        assert!(!float_eq!(1f32, 1f32.next_up(), 0.0 = -0.0));
+    }
 
+    #[test]
+    fn test_float_abs_diff_eq() {
         assert!(!float_eq!(1.0, 1.2, max_abs_diff = 0.1));
         assert!(float_eq!(1.0, 1.2, max_abs_diff = 0.2));
         assert!(float_eq!(1.0, 1.2, max_abs_diff = 0.3));
@@ -243,5 +294,27 @@ mod tests {
         assert!(float_eq!(0.0, -0.0, max_abs_diff = 0.2));
         assert!(float_eq!(-0.0, 0.0, max_abs_diff = 0.2));
         assert!(float_eq!(f32::NAN, f32::NAN, max_abs_diff = 0.2));
+        assert!(!float_eq!(1f32, 1f32.next_up(), max_abs_diff = 0.0));
+        assert!(float_eq!(1.0, 1.0, max_abs_diff = 0.0));
+    }
+
+    #[test]
+    fn test_float_ulp_diff_eq() {
+        for two_equal_values in [(1f32, 1f32), (0.0, 0.0), (-0.0, 0.0)] {
+            let (a, b) = two_equal_values;
+
+            assert!(float_eq!(a, b, max_ulp_diff = 0));
+            assert!(!float_eq!(a, b.next_up(), max_ulp_diff = 0));
+            assert!(!float_eq!(a, b.next_up().next_up(), max_ulp_diff = 0));
+            assert!(float_eq!(a, b, max_ulp_diff = 1));
+            assert!(float_eq!(a, b.next_up(), max_ulp_diff = 1));
+            assert!(!float_eq!(a, b.next_up().next_up(), max_ulp_diff = 1));
+            assert!(float_eq!(a, b, max_ulp_diff = 2));
+            assert!(float_eq!(a, b.next_up(), max_ulp_diff = 2));
+            assert!(float_eq!(a, b.next_up().next_up(), max_ulp_diff = 2));
+            assert!(float_eq!(a, b, max_ulp_diff = 3));
+            assert!(float_eq!(a, b.next_up(), max_ulp_diff = 3));
+            assert!(float_eq!(a, b.next_up().next_up(), max_ulp_diff = 3));
+        }
     }
 }

@@ -11,6 +11,9 @@ macro_rules! assert {
     ($condition:expr $(, dbg!($($ctx:expr),* $(,)?))? $(, $message:literal $($args:tt)*)?) => {
         #[allow(clippy::neg_cmp_op_on_partial_ord)]
         if !$condition {
+            println!("{}", stringify!($condition));
+            println!();
+
             $($(dbg!($ctx);)*)?
 
             $(
@@ -93,14 +96,19 @@ macro_rules! assert_bit_eq {
 }
 pub(crate) use assert_bit_eq;
 
-/// Asserts float-equality for two values.
+/// Asserts an equality check with different rules than the `==` operator,
+/// tailored for SIMD-float tests.
 ///
-/// - By default, this treats `-0.0` and `0.0` as not equal. Passing
-///   `0.0 = -0.0` after the two arguments overrides this.
 /// - This treats all NaNs as equal to each other. This is because most `wide`
 ///   functions do not guarantee anything about returned NaN bit patterns.
+/// - By default, this treats `-0.0` and `0.0` as not equal. Passing
+///   `0.0 = -0.0` after the two arguments overrides this.
 /// - Passing `max_abs_diff = _` checks for approximate equality instead of
-///   exact.
+///   exact. If either value or `max_abs_diff` are non-finite, exact equality is
+///   used. This automatically treats `0.0` and `-0.0` as equal.
+/// - Passing `max_ulp_diff = _` checks for ULPs-based equality instead of
+///   exact. If either value is non-finite, exact equality is used. This
+///   automatically treats `0.0` and `-0.0` as equal.
 ///
 /// This accepts the synatx:
 ///
