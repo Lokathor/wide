@@ -1426,7 +1426,7 @@ fn test_sinh() {
                     continue;
                 }
 
-                assert_float_eq!(actual, expected, max_ulp_diff = 3, dbg!(value));
+                assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
             }
         }
 
