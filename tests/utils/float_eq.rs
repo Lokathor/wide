@@ -104,7 +104,7 @@ macro_rules! float {
                     || (self.is_finite()
                         && other.is_finite()
                         && max_abs_diff.is_finite()
-                        && (self - other).abs() <= max_abs_diff)
+                        && FloatEq::abs_diff(self, other) <= max_abs_diff)
             }
 
             fn float_ulp_diff_eq(self, other: Self, max_ulp_diff: u32) -> bool {
@@ -113,7 +113,7 @@ macro_rules! float {
                 } else if self.is_infinite() || other.is_infinite() {
                     self == other
                 } else {
-                    self.ulp_diff(other) <= max_ulp_diff as $TUnsigned
+                    FloatEq::ulp_diff(self, other) <= max_ulp_diff as $TUnsigned
                 }
             }
         }
