@@ -1,3 +1,5 @@
+use core::iter::once;
+
 use libm::Libm;
 use wide::{f32x4, f32x8, f32x16, f64x2, f64x4, f64x8, i32x4, i32x8, i32x16};
 
@@ -16,10 +18,16 @@ fn test_reduce_add() {
             let expected = value.into_iter().sum::<T>();
             let actual = Simd::from_array(value).reduce_add();
 
+            let max_magnitude = value
+                .into_iter()
+                .chain(once(expected))
+                .map(T::abs)
+                .max_by(T::total_cmp)
+                .unwrap_or(0.0);
             assert_float_eq!(
                 actual,
                 expected,
-                max_abs_diff = expected.abs() * 1e-3 + 1e-5,
+                max_abs_diff = max_magnitude * 1e-5 + 1e-5,
                 dbg!(value)
             );
         }
