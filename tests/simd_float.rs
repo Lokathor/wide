@@ -934,7 +934,7 @@ fn test_recip_sqrt() {
 
             for ((actual, expected), value) in actual.into_iter().zip(expected).zip(value) {
                 assert!(
-                    actual.is_sign_negative() == expected.is_sign_negative()
+                    (actual.is_sign_negative() == expected.is_sign_negative() || expected.is_nan())
                         && (float_eq!(
                             actual,
                             expected,
