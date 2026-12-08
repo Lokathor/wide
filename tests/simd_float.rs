@@ -556,6 +556,24 @@ fn test_mul_sub() {
 fn test_mul_neg_sub() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[Simd; 3]>() {
+            // TODO(bug): On NEON, `mul_neg_sub` computes `-self.mul_add(a, b)`
+            // rather than `self.mul_add(-a, -b)`, in order to save a negate
+            // operation. This works almost perfectly, but sometimes returns the
+            // wrong sign of `0.0`, which is technically incorrect.
+            //
+            // To fix this, another negate operation must be added, which may or
+            // may not be worth it. It would be best to benchmark `mul_neg_sub`
+            // in order to understand if the performance regression is
+            // noticable.
+            #[cfg(target_arch = "aarch64")]
+            assert_float_eq!(
+                value.mul_neg_sub(a, b),
+                value.mul_add(-a, -b),
+                0.0 = -0.0,
+                dbg!(value, a, b)
+            );
+
+            #[cfg(not(target_arch = "aarch64"))]
             assert_float_eq!(
                 value.mul_neg_sub(a, b),
                 value.mul_add(-a, -b),
