@@ -131,8 +131,10 @@ fn test_max() {
             // TODO(bug): On NEON, `min` and `max` handle NaNs incorrectly
             #[cfg(target_arch = "aarch64")]
             assert!(
-                (actual.simd_eq(expected) | (actual.is_nan() & (value.is_nan() | other.is_nan())))
-                    .all(),
+                (actual.simd_eq(expected)
+                    | (actual.is_nan()
+                        & (Simd::from_array(value).is_nan() | Simd::from_array(other).is_nan())))
+                .all(),
                 dbg!(actual, expected, value, other)
             );
 
@@ -168,8 +170,10 @@ fn test_min() {
             // TODO(bug): On NEON, `min` and `max` handle NaNs incorrectly
             #[cfg(target_arch = "aarch64")]
             assert!(
-                (actual.simd_eq(expected) | (actual.is_nan() & (value.is_nan() | other.is_nan())))
-                    .all(),
+                (actual.simd_eq(expected)
+                    | (actual.is_nan()
+                        & (Simd::from_array(value).is_nan() | Simd::from_array(other).is_nan())))
+                .all(),
                 dbg!(actual, expected, value, other)
             );
 
