@@ -463,7 +463,7 @@ fn test_trunc_int() {
             );
             let actual = Simd::from_array(value).trunc_int();
 
-            assert!(actual == expected, dbg!(expected, actual, value));
+            assert_eq!(actual, expected, dbg!(value));
         }
     });
 }

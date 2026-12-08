@@ -330,7 +330,7 @@ fn test_div() {
                 Simd::from_array(std::array::from_fn(|i| left[i].wrapping_div(right[i])));
             let actual = Simd::from_array(left) / Simd::from_array(right);
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -355,7 +355,7 @@ fn test_div_scalar() {
             let expected = Simd::from_array(std::array::from_fn(|i| left[i].wrapping_div(right)));
             let actual = Simd::from_array(left) / right;
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -382,7 +382,7 @@ fn test_scalar_div() {
             let expected = Simd::from_array(std::array::from_fn(|i| left.wrapping_div(right[i])));
             let actual = left / Simd::from_array(right);
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -409,7 +409,7 @@ fn test_rem() {
                 Simd::from_array(std::array::from_fn(|i| left[i].wrapping_rem(right[i])));
             let actual = Simd::from_array(left) % Simd::from_array(right);
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -434,7 +434,7 @@ fn test_rem_scalar() {
             let expected = Simd::from_array(std::array::from_fn(|i| left[i].wrapping_rem(right)));
             let actual = Simd::from_array(left) % right;
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -461,7 +461,7 @@ fn test_scalar_rem() {
             let expected = Simd::from_array(std::array::from_fn(|i| left.wrapping_rem(right[i])));
             let actual = left % Simd::from_array(right);
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -476,7 +476,7 @@ fn test_shl() {
             }));
             let actual = Simd::from_array(left) << Simd::from_array(right);
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -501,7 +501,7 @@ fn test_shl_scalar() {
                 Simd::from_array(left) << right as u128,
                 // `simd << isize` and `simd << usize` are missing.
             ] {
-                assert!(actual == expected, dbg!(expected, actual, left, right));
+                assert_eq!(actual, expected, dbg!(left, right));
             }
         }
     });
@@ -519,7 +519,7 @@ fn test_shr() {
             }));
             let actual = Simd::from_array(left) >> Simd::from_array(right);
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -544,7 +544,7 @@ fn test_shr_scalar() {
                 Simd::from_array(left) >> right as u128,
                 // `simd >> isize` and `simd >> usize` are missing.
             ] {
-                assert!(actual == expected, dbg!(expected, actual, left, right));
+                assert_eq!(actual, expected, dbg!(left, right));
             }
         }
     });
@@ -653,7 +653,7 @@ fn test_simd_eq() {
             }));
             let actual = Simd::from_array(left).simd_eq(Simd::from_array(right));
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -686,7 +686,7 @@ fn test_simd_eq_scalar() {
                 ));
             let actual = Simd::from_array(left).simd_eq(right);
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -714,7 +714,7 @@ fn test_simd_ne() {
             }));
             let actual = Simd::from_array(left).simd_ne(Simd::from_array(right));
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -747,7 +747,7 @@ fn test_simd_ne_scalar() {
                 ));
             let actual = Simd::from_array(left).simd_ne(right);
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -778,7 +778,7 @@ fn test_simd_lt() {
                 ));
             let actual = Simd::from_array(left).simd_lt(Simd::from_array(right));
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -811,7 +811,7 @@ fn test_simd_lt_scalar() {
                 ));
             let actual = Simd::from_array(left).simd_lt(right);
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -842,7 +842,7 @@ fn test_simd_gt() {
                 ));
             let actual = Simd::from_array(left).simd_gt(Simd::from_array(right));
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -875,7 +875,7 @@ fn test_simd_gt_scalar() {
                 ));
             let actual = Simd::from_array(left).simd_gt(right);
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -903,7 +903,7 @@ fn test_simd_le() {
             }));
             let actual = Simd::from_array(left).simd_le(Simd::from_array(right));
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -936,7 +936,7 @@ fn test_simd_le_scalar() {
                 ));
             let actual = Simd::from_array(left).simd_le(right);
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -964,7 +964,7 @@ fn test_simd_ge() {
             }));
             let actual = Simd::from_array(left).simd_ge(Simd::from_array(right));
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -997,7 +997,7 @@ fn test_simd_ge_scalar() {
                 ));
             let actual = Simd::from_array(left).simd_ge(right);
 
-            assert!(actual == expected, dbg!(expected, actual, left, right));
+            assert_eq!(actual, expected, dbg!(left, right));
         }
     });
 }
@@ -1026,10 +1026,7 @@ fn test_bitselect() {
             let actual = Simd::from_array(value)
                 .bitselect(Simd::from_array(if_true), Simd::from_array(if_false));
 
-            assert!(
-                actual == expected,
-                dbg!(expected, actual, value, if_true, if_false)
-            );
+            assert_eq!(actual, expected, dbg!(value, if_true, if_false));
         }
     });
 }
@@ -1055,10 +1052,7 @@ fn test_select() {
             let actual = Simd::from_array(mask.map(|b| if b { !0 } else { 0 }))
                 .select(Simd::from_array(if_true), Simd::from_array(if_false));
 
-            assert!(
-                actual == expected,
-                dbg!(expected, actual, mask, if_true, if_false)
-            );
+            assert_eq!(actual, expected, dbg!(mask, if_true, if_false));
         }
     });
 }
@@ -1073,7 +1067,7 @@ fn test_to_bitmask() {
             let actual = Simd::from_array(mask.map(|b| if b { T::from_bits(!0) } else { 0.0 }))
                 .to_bitmask() as u64;
 
-            assert!(actual == expected, dbg!(expected, actual, mask));
+            assert_eq!(actual, expected, dbg!(mask));
         }
     });
     for_simd_types!(|T: Integer, N| {
@@ -1084,7 +1078,7 @@ fn test_to_bitmask() {
             #[allow(clippy::unnecessary_cast)]
             let actual = Simd::from_array(mask.map(|b| if b { !0 } else { 0 })).to_bitmask() as u64;
 
-            assert!(actual == expected, dbg!(expected, actual, mask));
+            assert_eq!(actual, expected, dbg!(mask));
         }
     });
 }
