@@ -69,12 +69,12 @@ macro_rules! float {
 
             fn ulp_diff(self, other: Self) -> Self::Unsigned {
                 let self_bits = if self.is_sign_negative() {
-                    self.abs().to_bits().cast_signed().strict_neg()
+                    -self.abs().to_bits().cast_signed()
                 } else {
                     self.abs().to_bits().cast_signed()
                 };
                 let other_bits = if other.is_sign_negative() {
-                    other.abs().to_bits().cast_signed().strict_neg()
+                    -other.abs().to_bits().cast_signed()
                 } else {
                     other.abs().to_bits().cast_signed()
                 };
