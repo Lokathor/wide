@@ -253,7 +253,7 @@ fn test_fast_reduce_max() {
                 actual == expected
                     || value.into_iter().any(T::is_nan)
                         && (value.contains(&actual) || actual.is_nan()),
-                "  actual: {actual:?}\nexpected: {expected:?}\n   value: {value:?}"
+                dbg!(actual, expected, value)
             );
         }
     });
@@ -282,7 +282,7 @@ fn test_fast_reduce_min() {
                 actual == expected
                     || value.into_iter().any(T::is_nan)
                         && (value.contains(&actual) || actual.is_nan()),
-                "  actual: {actual:?}\nexpected: {expected:?}\n   value: {value:?}"
+                dbg!(actual, expected, value)
             );
         }
     });
@@ -415,7 +415,7 @@ fn test_round_int() {
 
             assert!(
                 (actual.simd_eq(expected_1) | actual.simd_eq(expected_2)).all(),
-                "\nexpected_1: {expected_1:?}\nexpected_2: {expected_2:?}\n  actual: {actual:?}\n   value: {value:?}",
+                dbg!(expected_1, expected_2, actual, value)
             );
         }
     });
@@ -463,10 +463,7 @@ fn test_trunc_int() {
             );
             let actual = Simd::from_array(value).trunc_int();
 
-            assert!(
-                actual == expected,
-                "\nexpected: {expected:?}\n  actual: {actual:?}\n   value: {value:?}",
-            );
+            assert!(actual == expected, dbg!(expected, actual, value));
         }
     });
 }
@@ -1610,7 +1607,7 @@ fn test_cbrt() {
                     | actual.simd_eq(expected)
                     | actual.is_nan() & expected.is_nan())
                 .all(),
-                "expected: {expected:?}\n  actual: {actual:?}\n value: {value:?}",
+                dbg!(expected, actual, value)
             );
         }
 

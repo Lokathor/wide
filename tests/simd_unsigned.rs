@@ -8,7 +8,7 @@ fn test_add_signed() {
                 Simd::from_array(std::array::from_fn(|i| a[i].wrapping_add_signed(b[i])));
             let actual = Simd::from_array(a).add_signed(SimdSigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -21,7 +21,7 @@ fn test_sub_signed() {
                 Simd::from_array(std::array::from_fn(|i| a[i].wrapping_sub_signed(b[i])));
             let actual = Simd::from_array(a).sub_signed(SimdSigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -34,7 +34,7 @@ fn test_saturating_add_signed() {
                 Simd::from_array(std::array::from_fn(|i| a[i].saturating_add_signed(b[i])));
             let actual = Simd::from_array(a).saturating_add_signed(SimdSigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -47,7 +47,7 @@ fn test_saturating_sub_signed() {
                 Simd::from_array(std::array::from_fn(|i| a[i].saturating_sub_signed(b[i])));
             let actual = Simd::from_array(a).saturating_sub_signed(SimdSigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -68,7 +68,7 @@ fn test_overflowing_add_signed() {
             );
             let actual = Simd::from_array(a).overflowing_add_signed(SimdSigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -89,7 +89,7 @@ fn test_overflowing_sub_signed() {
             );
             let actual = Simd::from_array(a).overflowing_sub_signed(SimdSigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }

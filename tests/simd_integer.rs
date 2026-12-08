@@ -15,10 +15,7 @@ fn test_unbounded_shl() {
             }));
             let actual = Simd::from_array(left).unbounded_shl(SimdUnsigned::from_array(right));
 
-            assert!(
-                actual == expected,
-                "\nexpected: {expected:?}\n  actual: {actual:?}\n    left: {left:?}\n   right: {right:?}",
-            );
+            assert!(actual == expected, dbg!(expected, actual, left, right));
         }
     });
 }
@@ -30,10 +27,7 @@ fn test_unbounded_shl_scalar() {
             let expected = Simd::from_array(std::array::from_fn(|i| left[i].unbounded_shl(right)));
             let actual = Simd::from_array(left).unbounded_shl_scalar(right);
 
-            assert!(
-                actual == expected,
-                "\nexpected: {expected:?}\n  actual: {actual:?}\n    left: {left:?}\n   right: {right:?}",
-            );
+            assert!(actual == expected, dbg!(expected, actual, left, right));
         }
     });
 }
@@ -48,10 +42,7 @@ fn test_unbounded_shr() {
             }));
             let actual = Simd::from_array(left).unbounded_shr(SimdUnsigned::from_array(right));
 
-            assert!(
-                actual == expected,
-                "\nexpected: {expected:?}\n  actual: {actual:?}\n    left: {left:?}\n   right: {right:?}",
-            );
+            assert!(actual == expected, dbg!(expected, actual, left, right));
         }
     });
 }
@@ -63,10 +54,7 @@ fn test_unbounded_shr_scalar() {
             let expected = Simd::from_array(std::array::from_fn(|i| left[i].unbounded_shr(right)));
             let actual = Simd::from_array(left).unbounded_shr_scalar(right);
 
-            assert!(
-                actual == expected,
-                "\nexpected: {expected:?}\n  actual: {actual:?}\n    left: {left:?}\n   right: {right:?}",
-            );
+            assert!(actual == expected, dbg!(expected, actual, left, right));
         }
     });
 }
@@ -129,10 +117,7 @@ fn test_saturating_mul() {
                 Simd::from_array(std::array::from_fn(|i| left[i].saturating_mul(right[i])));
             let actual = Simd::from_array(left).saturating_mul(Simd::from_array(right));
 
-            assert!(
-                actual == expected,
-                "expected: {expected:?}\n  actual: {actual:?}\n    left: {left:?}\n   right: {right:?}"
-            );
+            assert!(actual == expected, dbg!(expected, actual, left, right));
         }
     });
 }
@@ -151,10 +136,7 @@ fn test_saturating_div() {
                 Simd::from_array(std::array::from_fn(|i| left[i].saturating_div(right[i])));
             let actual = Simd::from_array(left).saturating_div(Simd::from_array(right));
 
-            assert!(
-                actual == expected,
-                "expected: {expected:?}\n  actual: {actual:?}\n    left: {left:?}\n   right: {right:?}",
-            );
+            assert!(actual == expected, dbg!(expected, actual, left, right));
         }
     });
 }
@@ -169,7 +151,7 @@ fn test_overflowing_neg() {
             );
             let actual = Simd::from_array(value).overflowing_neg();
 
-            assert_eq!(actual, expected, "value: {value:?}");
+            assert_eq!(actual, expected, dbg!(value));
         }
     });
 }
@@ -232,10 +214,7 @@ fn test_overflowing_mul() {
             );
             let actual = Simd::from_array(left).overflowing_mul(Simd::from_array(right));
 
-            assert!(
-                actual == expected,
-                "expected: {expected:?}\n  actual: {actual:?}\n    left: {left:?}\n   right: {right:?}"
-            );
+            assert!(actual == expected, dbg!(expected, actual, left, right));
         }
     });
 }
@@ -262,10 +241,7 @@ fn test_overflowing_div() {
             );
             let actual = Simd::from_array(left).overflowing_div(Simd::from_array(right));
 
-            assert!(
-                actual == expected,
-                "expected: {expected:?}\n  actual: {actual:?}\n    left: {left:?}\n   right: {right:?}"
-            );
+            assert!(actual == expected, dbg!(expected, actual, left, right));
         }
     });
 }
@@ -292,10 +268,7 @@ fn test_overflowing_rem() {
             );
             let actual = Simd::from_array(left).overflowing_rem(Simd::from_array(right));
 
-            assert!(
-                actual == expected,
-                "expected: {expected:?}\n  actual: {actual:?}\n    left: {left:?}\n   right: {right:?}"
-            );
+            assert!(actual == expected, dbg!(expected, actual, left, right));
         }
     });
 }
@@ -316,7 +289,7 @@ fn test_overflowing_shl() {
             );
             let actual = Simd::from_array(a).overflowing_shl(SimdUnsigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -340,7 +313,7 @@ fn test_overflowing_shl_scalar() {
                 },
             );
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -361,7 +334,7 @@ fn test_overflowing_shr() {
             );
             let actual = Simd::from_array(a).overflowing_shr(SimdUnsigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -385,7 +358,7 @@ fn test_overflowing_shr_scalar() {
                 },
             );
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -399,10 +372,7 @@ fn test_widening_mul() {
             }));
             let actual = Simd::from_array(left).widening_mul(Simd::from_array(right));
 
-            assert!(
-                actual == expected,
-                "expected: {expected:?}\n  actual: {actual:?}\n    left: {left:?}\n   right: {right:?}"
-            );
+            assert!(actual == expected, dbg!(expected, actual, left, right));
         }
     });
 }
@@ -422,10 +392,7 @@ fn test_mul_keep_low_high() {
             );
             let actual = Simd::from_array(left).mul_keep_low_high(Simd::from_array(right));
 
-            assert!(
-                actual == expected,
-                "expected: {expected:?}\n  actual: {actual:?}\n    left: {left:?}\n   right: {right:?}"
-            );
+            assert!(actual == expected, dbg!(expected, actual, left, right));
         }
     });
 }
@@ -439,10 +406,7 @@ fn test_mul_keep_high() {
             }));
             let actual = Simd::from_array(left).mul_keep_high(Simd::from_array(right));
 
-            assert!(
-                actual == expected,
-                "expected: {expected:?}\n  actual: {actual:?}\n    left: {left:?}\n   right: {right:?}"
-            );
+            assert!(actual == expected, dbg!(expected, actual, left, right));
         }
     });
 }

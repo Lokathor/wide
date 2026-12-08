@@ -70,7 +70,7 @@ fn test_add_unsigned() {
                 Simd::from_array(std::array::from_fn(|i| a[i].wrapping_add_unsigned(b[i])));
             let actual = Simd::from_array(a).add_unsigned(SimdUnsigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -83,7 +83,7 @@ fn test_sub_unsigned() {
                 Simd::from_array(std::array::from_fn(|i| a[i].wrapping_sub_unsigned(b[i])));
             let actual = Simd::from_array(a).sub_unsigned(SimdUnsigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -95,7 +95,7 @@ fn test_saturating_neg() {
             let expected = Simd::from_array(value.map(T::saturating_neg));
             let actual = Simd::from_array(value).saturating_neg();
 
-            assert_eq!(actual, expected, "value: {value:?}");
+            assert_eq!(actual, expected, dbg!(value));
         }
     });
 }
@@ -107,7 +107,7 @@ fn test_saturating_abs() {
             let expected = Simd::from_array(value.map(T::saturating_abs));
             let actual = Simd::from_array(value).saturating_abs();
 
-            assert_eq!(actual, expected, "value: {value:?}");
+            assert_eq!(actual, expected, dbg!(value));
         }
     });
 }
@@ -120,7 +120,7 @@ fn test_saturating_add_unsigned() {
                 Simd::from_array(std::array::from_fn(|i| a[i].saturating_add_unsigned(b[i])));
             let actual = Simd::from_array(a).saturating_add_unsigned(SimdUnsigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -133,7 +133,7 @@ fn test_saturating_sub_unsigned() {
                 Simd::from_array(std::array::from_fn(|i| a[i].saturating_sub_unsigned(b[i])));
             let actual = Simd::from_array(a).saturating_sub_unsigned(SimdUnsigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -150,7 +150,7 @@ fn test_overflowing_abs() {
             );
             let actual = Simd::from_array(value).overflowing_abs();
 
-            assert_eq!(actual, expected, "value: {value:?}");
+            assert_eq!(actual, expected, dbg!(value));
         }
     });
 }
@@ -173,7 +173,7 @@ fn test_overflowing_add_unsigned() {
             );
             let actual = Simd::from_array(a).overflowing_add_unsigned(SimdUnsigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
@@ -196,7 +196,7 @@ fn test_overflowing_sub_unsigned() {
             );
             let actual = Simd::from_array(a).overflowing_sub_unsigned(SimdUnsigned::from_array(b));
 
-            assert_eq!(actual, expected, "a: {a:?}\nb: {b:?}");
+            assert_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
