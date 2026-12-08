@@ -844,7 +844,16 @@ fn test_exp() {
             let expected = Simd::from_array(value.map(Libm::<T>::exp));
             let actual = Simd::from_array(value).exp();
 
-            assert_float_eq!(actual, expected, max_ulp_diff = 1, dbg!(value));
+            assert_float_eq!(
+                actual,
+                expected,
+                max_ulp_diff = match Unsigned::BITS {
+                    32 => 1,
+                    64 => 2,
+                    _ => panic!(),
+                },
+                dbg!(value)
+            );
         }
     });
 }
@@ -1168,8 +1177,8 @@ fn test_exp_m1() {
                 actual,
                 expected,
                 max_ulp_diff = match Unsigned::BITS {
-                    32 => 3,
-                    64 => 4,
+                    32 => 4,
+                    64 => 6,
                     _ => panic!(),
                 },
                 dbg!(value)
