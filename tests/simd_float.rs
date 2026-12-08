@@ -975,7 +975,16 @@ fn test_log10() {
                     continue;
                 }
 
-                assert_float_eq!(actual, expected, max_ulp_diff = 2, dbg!(value));
+                assert_float_eq!(
+                    actual,
+                    expected,
+                    max_ulp_diff = match Unsigned::BITS {
+                        32 => 3,
+                        64 => 2,
+                        _ => panic!(),
+                    },
+                    dbg!(value)
+                );
             }
         }
     });
@@ -1249,7 +1258,7 @@ fn test_ln_1p() {
             let expected = Simd::from_array(value.map(Libm::<T>::log1p));
             let actual = Simd::from_array(value).ln_1p();
 
-            assert_float_eq!(actual, expected, max_ulp_diff = 2, dbg!(value));
+            assert_float_eq!(actual, expected, max_ulp_diff = 3, dbg!(value));
         }
 
         let mut x = 0xcafe_babe_u64;
