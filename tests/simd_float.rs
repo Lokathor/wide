@@ -640,7 +640,7 @@ fn test_atan() {
                 max_ulp_diff = match Unsigned::BITS {
                     32 => 3,
                     64 => 2,
-                    _ => panic!(),
+                    _ => unimplemented!(),
                 },
                 dbg!(value)
             );
@@ -670,7 +670,7 @@ fn test_sin_cos() {
         let max_value = match Unsigned::BITS {
             32 => 1e4,
             64 => 1e8,
-            _ => panic!(),
+            _ => unimplemented!(),
         };
 
         for value in fuzz_iter::<[T; N]>() {
@@ -738,7 +738,7 @@ fn test_tan() {
         let max_value = match Unsigned::BITS {
             32 => 1e4,
             64 => 1e8,
-            _ => panic!(),
+            _ => unimplemented!(),
         };
 
         for value in fuzz_iter::<[T; N]>() {
@@ -859,7 +859,7 @@ fn test_exp() {
                 max_ulp_diff = match Unsigned::BITS {
                     32 => 1,
                     64 => 2,
-                    _ => panic!(),
+                    _ => unimplemented!(),
                 },
                 dbg!(value)
             );
@@ -879,7 +879,7 @@ fn test_exp2() {
                 // TODO(precision): `f64xN::exp2` has a large ULP difference.
                 // Not sure if this is acceptable or not.
                 64 => assert_float_eq!(actual, expected, max_ulp_diff = 2000, dbg!(value)),
-                _ => panic!(),
+                _ => unimplemented!(),
             }
         }
     });
@@ -990,7 +990,7 @@ fn test_log10() {
                     max_ulp_diff = match Unsigned::BITS {
                         32 => 3,
                         64 => 2,
-                        _ => panic!(),
+                        _ => unimplemented!(),
                     },
                     dbg!(value)
                 );
@@ -1197,7 +1197,7 @@ fn test_exp_m1() {
                 max_ulp_diff = match Unsigned::BITS {
                     32 => 4,
                     64 => 6,
-                    _ => panic!(),
+                    _ => unimplemented!(),
                 },
                 dbg!(value)
             );
