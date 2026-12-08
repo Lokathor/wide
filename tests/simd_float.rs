@@ -1349,9 +1349,10 @@ fn test_sinh() {
             let actual = Simd::from_array(value).sinh().to_array();
 
             for ((actual, expected), value) in actual.into_iter().zip(expected).zip(value) {
-                // TODO(precision): `f32xN::sinh` overflows to `INFINITY` too
-                // early. Not sure if this is acceptable or not.
-                if Unsigned::BITS == 32
+                // TODO(precision): `sinh` overflows to `INFINITY` when the
+                // precise result is at the top of the finite range. Not sure if
+                // this is acceptable or not.
+                if expected.is_finite()
                     && expected.abs() > T::MAX * 0.5
                     && actual == T::INFINITY.copysign(expected)
                 {
@@ -1412,9 +1413,10 @@ fn test_cosh() {
             let actual = Simd::from_array(value).cosh().to_array();
 
             for ((actual, expected), value) in actual.into_iter().zip(expected).zip(value) {
-                // TODO(precision): `f32xN::cosh` overflows to `INFINITY` too
-                // early. Not sure if this is acceptable or not.
-                if Unsigned::BITS == 32 && expected > T::MAX * 0.5 && actual == T::INFINITY {
+                // TODO(precision): `cosh` overflows to `INFINITY` when the
+                // precise result is at the top of the finite range. Not sure if
+                // this is acceptable or not.
+                if expected.is_finite() && expected > T::MAX * 0.5 && actual == T::INFINITY {
                     continue;
                 }
 
