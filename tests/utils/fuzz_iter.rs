@@ -63,10 +63,11 @@ trait Fuzz {
     /// Returns the value for one iteration.
     ///
     /// `iteration` is used to select a different distribution for different
-    /// ranges in `0..ITERATIONS`. Using multiple distributions is especially
-    /// important for functions that take multiple parameters (e.g., `mul_add`),
-    /// where one distribution cannot generate all required kinds of value
-    /// combinations.
+    /// iteration ranges. You should use the modulu of `iteration` by a number
+    /// less than `DEFAULT_ITERATIONS`. Using multiple distributions is
+    /// especially important for functions that take multiple parameters (e.g.,
+    /// `mul_add`), where one distribution cannot generate all required kinds of
+    /// value combinations.
     ///
     /// `random_bits` returns a different value every call, and attempts to have
     /// uniform distribution.
@@ -115,7 +116,7 @@ macro_rules! float {
 
                 // Use multiple distributions, each aiming to cover a different
                 // kind of value combination.
-                let kind = match iteration {
+                let kind = match iteration % 1000 {
                     0..200 => Kind::AnyBitPattern,
                     // Lower exponents are important for functions like
                     // `asin_acos` and `exp`, where higher exponents return
@@ -133,6 +134,10 @@ macro_rules! float {
                     // Mixing special values with ordinary values is
                     // important for functions such as `mul_add` and `powf`.
                     300..700 => match random_bits() % 80 {
+                        // A 5/8 chance for constants initially seems high, but
+                        // ultimately seems reasonable because there are multiple
+                        // constants that are completely unrelated and must all
+                        // be covered well.
                         0..50 => Kind::SpecialConstant,
                         50..54 => Kind::PowerOfTwo,
                         54..58 => Kind::Integer,
@@ -171,6 +176,11 @@ macro_rules! float {
                 };
 
                 let result = match kind {
+                    // For some of these computations, there is a tiny
+                    // probability that the result is not the expected kind, for
+                    // example `+-inf` instead of NaN, or NaN instead of a
+                    // finite number, but this is negligible enough to be
+                    // acceptable.
                     Kind::AnyBitPattern => Self::from_bits(random_bits() as $TUnsigned),
                     Kind::ExponentBitsOf(x) => Self::from_bits(
                         (random_bits() as $TUnsigned & !$EXPONENT_MASK)
@@ -184,7 +194,7 @@ macro_rules! float {
 
                         // Only pick exponents where `x.fract() == 0.5` is
                         // representable. `AnyBitPattern` already generates
-                        // plenty of integers of higher exponents.
+                        // plenty of integers in higher exponents.
                         let exponent_bits = ((bits % $T::MANTISSA_DIGITS as $TUnsigned)
                             << $MANTISSA_BITS)
                             + ((0.5 as $T).to_bits() & $EXPONENT_MASK);
@@ -257,7 +267,7 @@ macro_rules! integer {
     ($T:ident) => {
         impl Fuzz for $T {
             fn get(iteration: usize, random_bits: &mut impl FnMut() -> u64) -> Self {
-                match iteration {
+                match iteration % 1000 {
                     // Distribute based on exponent in order to cover
                     // non-overflowing cases for functions such as `mul` and
                     // `zeroing_shuffle`.
@@ -275,6 +285,7 @@ integer!(i8);
 integer!(i16);
 integer!(i32);
 integer!(i64);
+integer!(isize);
 integer!(u8);
 integer!(u16);
 integer!(u32);
@@ -289,11 +300,11 @@ impl Fuzz for bool {
             // Equal distribution of `false` and `true`
             0..6 => random_bits() & 0b00100000 != 0,
             // Mostly `false`
-            6 => random_bits() & 0b00110000 == 0b00110000,
-            7 => random_bits() & 0b00110100 == 0b00110100,
-            8 => random_bits() & 0b01110100 == 0b01110100,
-            9 => random_bits() & 0b11110100 == 0b11110100,
-            10 => random_bits() & 0b11110110 == 0b11110110,
+            6 => random_bits() & 0b00110000 == 0,
+            7 => random_bits() & 0b00110100 == 0,
+            8 => random_bits() & 0b01110100 == 0,
+            9 => random_bits() & 0b11110100 == 0,
+            10 => random_bits() & 0b11110110 == 0,
             // Mostly `true`
             11 => random_bits() & 0b00110000 != 0,
             12 => random_bits() & 0b00110100 != 0,
