@@ -752,12 +752,7 @@ fn test_to_degrees() {
             let expected = Simd::from_array(value.map(T::to_degrees));
             let actual = Simd::from_array(value).to_degrees();
 
-            assert_float_eq!(
-                actual,
-                expected,
-                max_abs_diff = expected.abs() * 1e-6,
-                dbg!(value)
-            );
+            assert_float_eq!(actual, expected, max_ulp_diff = 2, dbg!(value));
         }
     });
 }
@@ -769,12 +764,7 @@ fn test_to_radians() {
             let expected = Simd::from_array(value.map(T::to_radians));
             let actual = Simd::from_array(value).to_radians();
 
-            assert_float_eq!(
-                actual,
-                expected,
-                max_abs_diff = expected.abs() * 1e-6,
-                dbg!(value)
-            );
+            assert_float_eq!(actual, expected, max_ulp_diff = 2, dbg!(value));
         }
     });
 }
