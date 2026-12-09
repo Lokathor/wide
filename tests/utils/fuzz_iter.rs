@@ -267,15 +267,85 @@ macro_rules! integer {
     ($T:ident) => {
         impl Fuzz for $T {
             fn get(iteration: usize, random_bits: &mut impl FnMut() -> u64) -> Self {
-                match iteration % 1000 {
-                    // Distribute based on exponent in order to cover
-                    // non-overflowing cases for functions such as `mul` and
-                    // `zeroing_shuffle`.
-                    0..500 => (random_bits() as Self).wrapping_shr(random_bits() as u32),
-                    // Cover large values using uniform distribution in order to
-                    // cover overflow cases for functions such as `add`.
-                    500..1000 => random_bits() as Self,
+                /// Represents what kind of random value to generate.
+                enum Kind {
+                    UniformBitPatternDistribution,
+                    UniformExponentDistribution,
+                    Rem($T),
+                    PowerOfTwo,
+                    SpecialConstant,
+                }
+
+                const SPECIAL_CONSTANTS: [$T; 3] = [
+                    0,
+                    // unsigned `MAX` and signed `-1`
+                    !0,
+                    // unsigned `2^(BITS - 1)` and signed `MIN`
+                    1 << ($T::BITS - 1),
+                ];
+
+                // Use multiple distributions, each aiming to cover a different
+                // kind of value combination.
+                let kind = match iteration % 1000 {
+                    // Mixing random bit patterns with small values could catch
+                    // odd edge cases.
+                    0..100 => match random_bits() % 8 {
+                        0..3 => Kind::UniformBitPatternDistribution,
+                        3 => Kind::Rem(4),
+                        4 => Kind::Rem(8),
+                        5 => Kind::Rem(16),
+                        6 => Kind::Rem(32),
+                        7 => Kind::Rem(64),
+                        8.. => unreachable!(),
+                    },
+                    // Test different distributions of uniform bit-patterns vs
+                    // uniform exponents in order to catch many overflowing and
+                    // non-overflowing cases in different kinds of functions.
+                    // Constants are important to cover in all cases.
+                    100..400 => match random_bits() % 12 {
+                        0 => Kind::UniformBitPatternDistribution,
+                        1..8 => Kind::UniformExponentDistribution,
+                        8..10 => Kind::PowerOfTwo,
+                        10..12 => Kind::SpecialConstant,
+                        12.. => unreachable!(),
+                    },
+                    400..700 => match random_bits() % 12 {
+                        0..4 => Kind::UniformBitPatternDistribution,
+                        4..8 => Kind::UniformExponentDistribution,
+                        8..10 => Kind::PowerOfTwo,
+                        10..12 => Kind::SpecialConstant,
+                        12.. => unreachable!(),
+                    },
+                    700..1000 => match random_bits() % 12 {
+                        0..7 => Kind::UniformBitPatternDistribution,
+                        7 => Kind::UniformExponentDistribution,
+                        8..10 => Kind::PowerOfTwo,
+                        10..12 => Kind::SpecialConstant,
+                        12.. => unreachable!(),
+                    },
                     1000.. => unreachable!(),
+                };
+
+                let result = match kind {
+                    Kind::UniformBitPatternDistribution => random_bits() as Self,
+                    Kind::UniformExponentDistribution => {
+                        (random_bits() as Self).wrapping_shr(random_bits() as u32)
+                    }
+                    Kind::Rem(limit) => random_bits() as Self % limit,
+                    Kind::PowerOfTwo => (1 as Self).wrapping_shl(random_bits() as u32),
+                    Kind::SpecialConstant => {
+                        SPECIAL_CONSTANTS[random_bits() as usize % SPECIAL_CONSTANTS.len()]
+                    }
+                };
+
+                // Test values near power of twos and constants
+                match random_bits() % 8 {
+                    0..2 => result,
+                    2..4 => result.wrapping_add(1),
+                    4..6 => result.wrapping_sub(1),
+                    6 => result.wrapping_add(2),
+                    7 => result.wrapping_sub(2),
+                    8.. => unreachable!(),
                 }
             }
         }
