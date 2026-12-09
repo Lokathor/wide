@@ -277,6 +277,12 @@ fn test_overflowing_rem() {
 fn test_overflowing_shl() {
     for_simd_types!(|T: Integer, N| {
         for (a, b) in fuzz_iter::<([T; N], [Unsigned; N])>() {
+            // The right-hand side is always `u32` for the primitive integer
+            // function, but may be a differently-sized integer for the `wide`
+            // function. Wrap `b` so that it is the same value when casted to
+            // both `u32` and `Unsigned`.
+            let b = b.map(|b| b as u32 as Unsigned);
+
             let expected = (
                 Simd::from_array(std::array::from_fn(|i| a[i].overflowing_shl(b[i] as u32).0)),
                 SimdUnsigned::from_array(std::array::from_fn(|i| {
@@ -322,6 +328,12 @@ fn test_overflowing_shl_scalar() {
 fn test_overflowing_shr() {
     for_simd_types!(|T: Integer, N| {
         for (a, b) in fuzz_iter::<([T; N], [Unsigned; N])>() {
+            // The right-hand side is always `u32` for the primitive integer
+            // function, but may be a differently-sized integer for the `wide`
+            // function. Wrap `b` so that it is the same value when casted to
+            // both `u32` and `Unsigned`.
+            let b = b.map(|b| b as u32 as Unsigned);
+
             let expected = (
                 Simd::from_array(std::array::from_fn(|i| a[i].overflowing_shr(b[i] as u32).0)),
                 SimdUnsigned::from_array(std::array::from_fn(|i| {
