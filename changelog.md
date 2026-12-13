@@ -1,6 +1,6 @@
 # `wide` Changelog
 
-## Unreleased
+## 1.8.0
 
 * [#374](https://github.com/Lokathor/wide/pull/374): Bump the
   MSRV (Minimum Supported Rust Version) from `1.89` to `1.90`
