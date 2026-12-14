@@ -1735,10 +1735,16 @@ impl f64x8 {
         let small = a.simd_lt(f64x8::from(0.5));
         let t = a * a;
         let poly = a * polynomial_6!(t, P0, P1, P2, P3, P4, P5, P6);
-        let exp_based = {
+        let mut exp_based = {
             let e = a.exp();
             (e - Self::ONE / e) * Self::HALF
         };
+        // Avoid premature overflow when exp(|x|) overflows while sinh(|x|) = exp(|x|)/2 is still finite.
+        let large = a.simd_gt(f64x8::from(709.0));
+        if large.any() {
+            let h = (a * Self::HALF).exp();
+            exp_based = large.select(h * (h * Self::HALF), exp_based);
+        }
         let result = small.select(poly, exp_based);
         result.flipsign(self)
     }
@@ -1758,10 +1764,16 @@ impl f64x8 {
         let small = a.simd_lt(f64x8::from(0.5));
         let t = a * a;
         let poly = polynomial_7!(t, P0, P1, P2, P3, P4, P5, P6, P7);
-        let exp_based = {
+        let mut exp_based = {
             let e = a.exp();
             (e + Self::ONE / e) * Self::HALF
         };
+        // Avoid premature overflow when exp(|x|) overflows while cosh(|x|) = exp(|x|)/2 is still finite.
+        let large = a.simd_gt(f64x8::from(709.0));
+        if large.any() {
+            let h = (a * Self::HALF).exp();
+            exp_based = large.select(h * (h * Self::HALF), exp_based);
+        }
         small.select(poly, exp_based)
     }
 
