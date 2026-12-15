@@ -1517,19 +1517,7 @@ fn test_sinh() {
             let expected = value.map(Libm::<T>::sinh);
             let actual = Simd::from_array(value).sinh().to_array();
 
-            for ((actual, expected), value) in actual.into_iter().zip(expected).zip(value) {
-                // TODO(precision): `sinh` overflows to `INFINITY` when the
-                // precise result is at the top of the finite range. Not sure if
-                // this is acceptable or not.
-                if expected.is_finite()
-                    && expected.abs() > T::MAX * 0.5
-                    && actual == T::INFINITY.copysign(expected)
-                {
-                    continue;
-                }
-
-                assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
-            }
+            assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
         }
 
         let mut x = 0xfeed_face_u64;
@@ -1605,16 +1593,7 @@ fn test_cosh() {
             let expected = value.map(Libm::<T>::cosh);
             let actual = Simd::from_array(value).cosh().to_array();
 
-            for ((actual, expected), value) in actual.into_iter().zip(expected).zip(value) {
-                // TODO(precision): `cosh` overflows to `INFINITY` when the
-                // precise result is at the top of the finite range. Not sure if
-                // this is acceptable or not.
-                if expected.is_finite() && expected > T::MAX * 0.5 && actual == T::INFINITY {
-                    continue;
-                }
-
-                assert_float_eq!(actual, expected, max_ulp_diff = 3, dbg!(value));
-            }
+            assert_float_eq!(actual, expected, max_ulp_diff = 3, dbg!(value));
         }
 
         let mut x = 0xbad_cafe_u64;
