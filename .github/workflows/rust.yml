@@ -125,6 +125,20 @@ jobs:
     - name: Check the crate (avx512f && !avx512dq)
       run: RUSTFLAGS="-C target-cpu=x86-64 -C target-feature=+avx512f,+avx512bw,+avx512vl" cargo check
 
+  wasm64_check_nightly:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v5
+    - uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: nightly
+        components: rust-src
+
+    - name: Check wasm64 without simd128
+      run: cargo check --target wasm64-unknown-unknown -Z build-std=core,alloc --no-default-features
+    - name: Check wasm64 with simd128 + nightly_wasm64
+      run: RUSTFLAGS="-Ctarget-feature=+simd128" cargo check --target wasm64-unknown-unknown -Z build-std=core,alloc --no-default-features --features nightly_wasm64
+
   avx512_emulated_test:
     runs-on: ${{ matrix.rust.os }}
     strategy:

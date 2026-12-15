@@ -527,6 +527,28 @@ macro_rules! define_simd {
           unsafe { core::mem::transmute::<$Simd, core::arch::wasm32::$WasmInner>(value) }
         }
       }
+
+      #[cfg(all(target_arch = "wasm64", feature = "nightly_wasm64"))]
+      impl From<core::arch::wasm64::$WasmInner> for $Simd {
+        /// Converts a native intrinsics SIMD type to a high-level SIMD type.
+        #[inline]
+        fn from(value: core::arch::wasm64::$WasmInner) -> Self {
+          // SAFETY: Both types are expected to accept all bit-patterns and to
+          // only contain initialized memory.
+          unsafe { core::mem::transmute::<core::arch::wasm64::$WasmInner, $Simd>(value) }
+        }
+      }
+
+      #[cfg(all(target_arch = "wasm64", feature = "nightly_wasm64"))]
+      impl From<$Simd> for core::arch::wasm64::$WasmInner {
+        /// Converts a high-level SIMD type to a native intrinsics SIMD type.
+        #[inline]
+        fn from(value: $Simd) -> Self {
+          // SAFETY: Both types are expected to accept all bit-patterns and to
+          // only contain initialized memory.
+          unsafe { core::mem::transmute::<$Simd, core::arch::wasm64::$WasmInner>(value) }
+        }
+      }
     )?
 
     macro_rules! impl_formatting_trait {

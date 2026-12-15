@@ -22,6 +22,12 @@ default = ["std"]
 std = []
 serde = ["dep:serde_core"]
 
+# Enable SIMD on `wasm64` targets with the `simd128` target feature. This turns
+# on the unstable `simd_wasm64` compiler feature, so it requires a Nightly
+# compiler. This feature is NOT covered by the crate's semver guarantees and
+# may change or break at any time.
+nightly_wasm64 = []
+
 [dependencies]
 serde_core = { version = "1", default-features = false, optional = true }
 bytemuck = { version = "1.24.0", features = ["avx512_simd"] }
