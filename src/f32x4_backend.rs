@@ -1896,10 +1896,16 @@ impl f32x4 {
         let small = a.simd_lt(f32x4::from(0.5));
         let t = a * a;
         let poly = a * polynomial_3!(t, P0, P1, P2, P3);
-        let exp_based = {
+        let mut exp_based = {
             let e = a.exp();
             (e - Self::ONE / e) * Self::HALF
         };
+        // Avoid premature overflow when exp(|x|) overflows while sinh(|x|) = exp(|x|)/2 is still finite.
+        let large = a.simd_gt(f32x4::from(88.0));
+        if large.any() {
+            let h = (a * Self::HALF).exp();
+            exp_based = large.select(h * (h * Self::HALF), exp_based);
+        }
         let result = small.select(poly, exp_based);
         result.flipsign(self)
     }
@@ -1915,10 +1921,16 @@ impl f32x4 {
         let small = a.simd_lt(f32x4::from(0.5));
         let t = a * a;
         let poly = polynomial_3!(t, P0, P1, P2, P3);
-        let exp_based = {
+        let mut exp_based = {
             let e = a.exp();
             (e + Self::ONE / e) * Self::HALF
         };
+        // Avoid premature overflow when exp(|x|) overflows while cosh(|x|) = exp(|x|)/2 is still finite.
+        let large = a.simd_gt(f32x4::from(88.0));
+        if large.any() {
+            let h = (a * Self::HALF).exp();
+            exp_based = large.select(h * (h * Self::HALF), exp_based);
+        }
         small.select(poly, exp_based)
     }
 

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+* [#415](https://github.com/Lokathor/wide/pull/415): Avoid premature overflow in
+  `sinh` and `cosh` for large finite `f32x*` and `f64x*` inputs
+
+## 1.8.0
+
 * [#374](https://github.com/Lokathor/wide/pull/374): Bump the
   MSRV (Minimum Supported Rust Version) from `1.89` to `1.90`
 

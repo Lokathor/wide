@@ -1571,6 +1571,64 @@ fn test_sinh() {
                 "sinh({v:e}) actual: {actual:?} expected: {expected:?}"
             );
         }
+
+        // Regression test for inputs where exp(|x|) overflows but sinh remains finite:
+        // f32: [88.72284, 89.415985]; f64: [709.7828, 710.47586].
+        let large_finite: [T; 6] = if std::mem::size_of::<T>() == 4 {
+            [-89.415985, -89.0, -88.72284, 88.72284, 89.0, 89.415985].map(|v| v as T)
+        } else {
+            [-710.47586, -710.0, -709.7828, 709.7828, 710.0, 710.47586].map(|v| v as T)
+        };
+        for &v in &large_finite {
+            let actual = Simd::from(v).sinh();
+            let expected = Simd::from(T::sinh(v));
+            let max_err = expected.abs() * Simd::from((tol * 4.0) as T);
+            assert!(
+                actual.is_finite().all() && (actual - expected).abs().simd_le(max_err).all(),
+                "sinh({v:e}) actual: {actual:?} expected: {expected:?}"
+            );
+        }
+        let true_ovf = if std::mem::size_of::<T>() == 4 {
+            89.5 as T
+        } else {
+            710.5 as T
+        };
+        assert!(Simd::from(true_ovf).sinh().is_infinite().all());
+        assert!(Simd::from(-true_ovf).sinh().is_infinite().all());
+
+        // Mixed-lane batch exercising small, normal, large-finite, +-inf, NaN, and -0.0 together
+        let large_v = if std::mem::size_of::<T>() == 4 {
+            89.0 as T
+        } else {
+            710.0 as T
+        };
+        for chunk in simd_chunks!([
+            -0.0 as T,
+            0.25 as T,
+            large_v,
+            -large_v,
+            T::INFINITY,
+            T::NEG_INFINITY,
+            T::NAN,
+            1.5 as T,
+        ]) {
+            let actual = Simd::from_array(chunk).sinh().to_array();
+            for i in 0..N {
+                let v = chunk[i];
+                let expected = T::sinh(v);
+                if v.is_nan() {
+                    assert!(actual[i].is_nan());
+                } else if v.is_infinite() {
+                    assert_eq!(actual[i], expected);
+                } else {
+                    assert!(actual[i].is_finite());
+                    assert!(
+                        (actual[i] - expected).abs()
+                            <= expected.abs().max(1.0 as T) * ((tol * 4.0) as T)
+                    );
+                }
+            }
+        }
     });
 }
 
@@ -1631,6 +1689,64 @@ fn test_cosh() {
                 diff.simd_le(max_err).all(),
                 "cosh({v:e}) actual: {actual:?} expected: {expected:?}"
             );
+        }
+
+        // Regression test for inputs where exp(|x|) overflows but cosh remains finite:
+        // f32: [88.72284, 89.415985]; f64: [709.7828, 710.47586].
+        let large_finite: [T; 6] = if std::mem::size_of::<T>() == 4 {
+            [-89.415985, -89.0, -88.72284, 88.72284, 89.0, 89.415985].map(|v| v as T)
+        } else {
+            [-710.47586, -710.0, -709.7828, 709.7828, 710.0, 710.47586].map(|v| v as T)
+        };
+        for &v in &large_finite {
+            let actual = Simd::from(v).cosh();
+            let expected = Simd::from(T::cosh(v));
+            let max_err = expected.abs() * Simd::from((tol * 4.0) as T);
+            assert!(
+                actual.is_finite().all() && (actual - expected).abs().simd_le(max_err).all(),
+                "cosh({v:e}) actual: {actual:?} expected: {expected:?}"
+            );
+        }
+        let true_ovf = if std::mem::size_of::<T>() == 4 {
+            89.5 as T
+        } else {
+            710.5 as T
+        };
+        assert!(Simd::from(true_ovf).cosh().is_infinite().all());
+        assert!(Simd::from(-true_ovf).cosh().is_infinite().all());
+
+        // Mixed-lane batch exercising small, normal, large-finite, +-inf, NaN, and -0.0 together
+        let large_v = if std::mem::size_of::<T>() == 4 {
+            89.0 as T
+        } else {
+            710.0 as T
+        };
+        for chunk in simd_chunks!([
+            -0.0 as T,
+            0.25 as T,
+            large_v,
+            -large_v,
+            T::INFINITY,
+            T::NEG_INFINITY,
+            T::NAN,
+            1.5 as T,
+        ]) {
+            let actual = Simd::from_array(chunk).cosh().to_array();
+            for i in 0..N {
+                let v = chunk[i];
+                let expected = T::cosh(v);
+                if v.is_nan() {
+                    assert!(actual[i].is_nan());
+                } else if v.is_infinite() {
+                    assert_eq!(actual[i], expected);
+                } else {
+                    assert!(actual[i].is_finite());
+                    assert!(
+                        (actual[i] - expected).abs()
+                            <= expected.abs().max(1.0 as T) * ((tol * 4.0) as T)
+                    );
+                }
+            }
         }
     });
 }
