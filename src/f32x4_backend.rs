@@ -1441,8 +1441,8 @@ impl f32x4 {
         result
     }
 
-    #[inline]
-    pub(crate) fn ln_backend(self) -> Self {
+    #[inline(always)]
+    fn ln_positive_normal<const SUBNORMAL_SCALED: bool>(x1: Self) -> Self {
         const_f32_as_f32x4!(HALF, 0.5);
         const_f32_as_f32x4!(P0, 3.3333331174E-1);
         const_f32_as_f32x4!(P1, -2.4999993993E-1);
@@ -1455,38 +1455,53 @@ impl f32x4 {
         const_f32_as_f32x4!(P8, 7.0376836292E-2);
         const_f32_as_f32x4!(LN2F_HI, 0.693359375);
         const_f32_as_f32x4!(LN2F_LO, -2.12194440e-4);
-        const_f32_as_f32x4!(VM_SMALLEST_NORMAL, 1.17549435E-38);
+        const_f32_as_f32x4!(SUBN_EXP_SHIFT, 24.0);
 
-        let x1 = self;
         let x = Self::fraction_2(x1);
         let e = Self::exponent(x1);
         let mask = x.simd_gt(Self::SQRT_2 * HALF);
         let x = (!mask).select(x + x, x);
         let fe = mask.select(e + Self::ONE, e);
+        let fe = if SUBNORMAL_SCALED {
+            fe - SUBN_EXP_SHIFT
+        } else {
+            fe
+        };
         let x = x - Self::ONE;
         let res = polynomial_8!(x, P0, P1, P2, P3, P4, P5, P6, P7, P8);
         let x2 = x * x;
         let res = x2 * x * res;
         let res = fe.mul_add(LN2F_LO, res);
         let res = res + x2.mul_neg_add(HALF, x);
-        let res = fe.mul_add(LN2F_HI, res);
+        fe.mul_add(LN2F_HI, res)
+    }
+
+    #[inline]
+    pub(crate) fn ln_backend(self) -> Self {
+        const_f32_as_f32x4!(VM_SMALLEST_NORMAL, 1.17549435E-38);
+        const_f32_as_f32x4!(SUBN_SCALE, 16777216.0);
+
+        let res = Self::ln_positive_normal::<false>(self);
         let overflow = !self.is_finite();
-        let underflow = x1.simd_lt(VM_SMALLEST_NORMAL);
+        let underflow = self.simd_lt(VM_SMALLEST_NORMAL);
         let mask = overflow | underflow;
         if !mask.any() {
             res
         } else {
-            let is_zero = self.is_zero_or_subnormal();
+            let is_zero = self.simd_eq(Self::ZERO);
+            let pos_subnormal = underflow & self.simd_gt(Self::ZERO);
             let res = underflow.select(Self::nan_log(), res);
-            // Note: is_zero_or_subnormal() lumps subnormals (exponent==0) with zero.
-            // Both get -Inf here. True subnormal inputs (~1.4e-45..1.175e-38) should
-            // produce a finite negative result, but are vanishingly rare in
-            // practice.
             let res = is_zero.select(-Self::infinity(), res);
             let res = overflow.select(self, res);
-            // This must come *after* overflow.blend to overwrite ln(-∞) = -∞ to NaN
+            // This must come *after* overflow.select to overwrite ln(-∞) = -∞ to NaN
             let res = (!self.is_finite() & self.is_sign_negative()).select(Self::nan_log(), res);
-            res
+            if pos_subnormal.any() {
+                let scaled = pos_subnormal.select(self, Self::ONE) * SUBN_SCALE;
+                let sub_res = Self::ln_positive_normal::<true>(scaled);
+                pos_subnormal.select(sub_res, res)
+            } else {
+                res
+            }
         }
     }
 
