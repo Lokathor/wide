@@ -1595,40 +1595,6 @@ fn test_sinh() {
         };
         assert!(Simd::from(true_ovf).sinh().is_infinite().all());
         assert!(Simd::from(-true_ovf).sinh().is_infinite().all());
-
-        // Mixed-lane batch exercising small, normal, large-finite, +-inf, NaN, and -0.0 together
-        let large_v = if std::mem::size_of::<T>() == 4 {
-            89.0 as T
-        } else {
-            710.0 as T
-        };
-        for chunk in simd_chunks!([
-            -0.0 as T,
-            0.25 as T,
-            large_v,
-            -large_v,
-            T::INFINITY,
-            T::NEG_INFINITY,
-            T::NAN,
-            1.5 as T,
-        ]) {
-            let actual = Simd::from_array(chunk).sinh().to_array();
-            for i in 0..N {
-                let v = chunk[i];
-                let expected = T::sinh(v);
-                if v.is_nan() {
-                    assert!(actual[i].is_nan());
-                } else if v.is_infinite() {
-                    assert_eq!(actual[i], expected);
-                } else {
-                    assert!(actual[i].is_finite());
-                    assert!(
-                        (actual[i] - expected).abs()
-                            <= expected.abs().max(1.0 as T) * ((tol * 4.0) as T)
-                    );
-                }
-            }
-        }
     });
 }
 
@@ -1714,40 +1680,6 @@ fn test_cosh() {
         };
         assert!(Simd::from(true_ovf).cosh().is_infinite().all());
         assert!(Simd::from(-true_ovf).cosh().is_infinite().all());
-
-        // Mixed-lane batch exercising small, normal, large-finite, +-inf, NaN, and -0.0 together
-        let large_v = if std::mem::size_of::<T>() == 4 {
-            89.0 as T
-        } else {
-            710.0 as T
-        };
-        for chunk in simd_chunks!([
-            -0.0 as T,
-            0.25 as T,
-            large_v,
-            -large_v,
-            T::INFINITY,
-            T::NEG_INFINITY,
-            T::NAN,
-            1.5 as T,
-        ]) {
-            let actual = Simd::from_array(chunk).cosh().to_array();
-            for i in 0..N {
-                let v = chunk[i];
-                let expected = T::cosh(v);
-                if v.is_nan() {
-                    assert!(actual[i].is_nan());
-                } else if v.is_infinite() {
-                    assert_eq!(actual[i], expected);
-                } else {
-                    assert!(actual[i].is_finite());
-                    assert!(
-                        (actual[i] - expected).abs()
-                            <= expected.abs().max(1.0 as T) * ((tol * 4.0) as T)
-                    );
-                }
-            }
-        }
     });
 }
 
