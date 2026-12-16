@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+* [#421](https://github.com/Lokathor/wide/pull/421): Use the dedicated
+  across-lanes NEON intrinsics for `u8x16` `reduce_add`, `reduce_max` and
+  `reduce_min` and `i8x16` `reduce_max` and `reduce_min`
+
 ### Fixed
 
 * [#415](https://github.com/Lokathor/wide/pull/415): Avoid premature overflow in
