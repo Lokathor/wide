@@ -907,15 +907,8 @@ impl u8x16 {
             let sum = _mm_add_epi8(sum, rhs);
             _mm_cvtsi128_si32(sum) as u8
           } else if #[cfg(target_feature="simd128")] {
-            let rhs = u8x16_shuffle::<8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7>(self.0, self.0);
-            let sum = u8x16_add(self.0, rhs);
-            let rhs = u8x16_shuffle::<4, 5, 6, 7, 0, 1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0>(sum, sum);
-            let sum = u8x16_add(sum, rhs);
-            let rhs = u8x16_shuffle::<2, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>(sum, sum);
-            let sum = u8x16_add(sum, rhs);
-            let rhs = u8x16_shuffle::<1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>(sum, sum);
-            let sum = u8x16_add(sum, rhs);
-            u8x16_extract_lane::<0>(sum)
+            // the low 8 bits of the sum of the pairs are the wrapping sum
+            u16x8(u16x8_extadd_pairwise_u8x16(self.0)).reduce_add() as u8
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             vaddvq_u8(self.0)
           } else {
