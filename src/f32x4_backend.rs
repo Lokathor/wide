@@ -910,50 +910,38 @@ impl f32x4 {
           if #[cfg(target_feature="sse4.1")] {
             Self(_mm_round_ps::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(self.add_signed_half_next_down().0))
           } else if #[cfg(target_feature="sse2")] {
-            const_f32_as_f32x4!(HALF_NEXT_DOWN, 0.5_f32.next_down());
+            const SIGN_MASK: f32x4 = f32x4::splat(-0.0);
             const_f32_as_f32x4!(BOUNDS_LIMIT, 8388608.0);
 
-            let self_abs = self.abs();
-
-            let adjusted_self = self_abs + Self::HALF;
-            let result_abs = Self(
-              _mm_cvtepi32_ps(_mm_cvttps_epi32(adjusted_self.0)),
-            );
-            // The addition breaks for `0.5.next_down()` which incorrectly rounds to
-            // `1.0`. This resets the result back to `0.0`.
-            let result_abs = result_abs & self_abs.simd_ne(HALF_NEXT_DOWN);
+            // The sign keeps `-0.0` for values that truncate to zero.
+            let result = Self(_mm_cvtepi32_ps(_mm_cvttps_epi32(self.add_signed_half_next_down().0)))
+              | (self & SIGN_MASK);
 
             // Large value, infinity and NaN need special handling.
-            let bounds_mask: Self = cast(_mm_cmplt_epi32(cast(self_abs), cast(BOUNDS_LIMIT)));
+            let in_bounds: Self = cast(_mm_cmplt_epi32(cast(self.abs()), cast(BOUNDS_LIMIT)));
 
-            // `abs` keeps the original sign.
-            bounds_mask.abs().bitselect(result_abs, self)
+            in_bounds.bitselect(result, self)
           } else if #[cfg(target_feature="simd128")] {
             Self(f32x4_trunc(self.add_signed_half_next_down().0))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             Self(vrndaq_f32(self.0))
           } else {
-            const_f32_as_f32x4!(HALF_NEXT_DOWN, 0.5_f32.next_down());
+            const SIGN_MASK: f32x4 = f32x4::splat(-0.0);
             const_f32_as_f32x4!(BOUNDS_LIMIT, 8388608.0);
 
-            let self_abs = self.abs();
-
-            let adjusted_self = (self_abs + Self::HALF).to_array();
-            let result_abs = Self::from_array([
-              adjusted_self[0] as u32 as f32,
-              adjusted_self[1] as u32 as f32,
-              adjusted_self[2] as u32 as f32,
-              adjusted_self[3] as u32 as f32,
-            ]);
-            // The addition breaks for `0.5.next_down()` which incorrectly rounds to
-            // `1.0`. This resets the result back to `0.0`.
-            let result_abs = result_abs & self_abs.simd_ne(HALF_NEXT_DOWN);
+            let adjusted_self = self.add_signed_half_next_down().to_array();
+            // The sign keeps `-0.0` for values that truncate to zero.
+            let result = Self::from_array([
+              adjusted_self[0] as i32 as f32,
+              adjusted_self[1] as i32 as f32,
+              adjusted_self[2] as i32 as f32,
+              adjusted_self[3] as i32 as f32,
+            ]) | (self & SIGN_MASK);
 
             // Large value, infinity and NaN need special handling.
-            let bounds_mask: Self = cast(cast::<_, i32x4>(self_abs).simd_lt(cast::<_, i32x4>(BOUNDS_LIMIT)));
+            let in_bounds: Self = cast(cast::<_, i32x4>(self.abs()).simd_lt(cast::<_, i32x4>(BOUNDS_LIMIT)));
 
-            // `abs` keeps the original sign.
-            bounds_mask.abs().bitselect(result_abs, self)
+            in_bounds.bitselect(result, self)
           }
         }
     }

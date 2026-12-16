@@ -769,25 +769,20 @@ impl f64x2 {
           } else if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
             Self(vrndaq_f64(self.0))
           } else {
-            const_f64_as_f64x2!(HALF_NEXT_DOWN, 0.5_f64.next_down());
+            const SIGN_MASK: f64x2 = f64x2::splat(-0.0);
             const_f64_as_f64x2!(BOUNDS_LIMIT, 4503599627370496.0);
 
-            let self_abs = self.abs();
-
-            let adjusted_self = (self_abs + Self::HALF).to_array();
-            let result_abs = Self::from_array([
-              adjusted_self[0] as u64 as f64,
-              adjusted_self[1] as u64 as f64,
-            ]);
-            // The addition breaks for `0.5.next_down()` which incorrectly rounds to
-            // `1.0`. This resets the result back to `0.0`.
-            let result_abs = result_abs & self_abs.simd_ne(HALF_NEXT_DOWN);
+            let adjusted_self = self.add_signed_half_next_down().to_array();
+            // The sign keeps `-0.0` for values that truncate to zero.
+            let result = Self::from_array([
+              adjusted_self[0] as i64 as f64,
+              adjusted_self[1] as i64 as f64,
+            ]) | (self & SIGN_MASK);
 
             // Large value, infinity and NaN need special handling.
-            let bounds_mask: Self = cast(cast::<_, i64x2>(self_abs).simd_lt(cast::<_, i64x2>(BOUNDS_LIMIT)));
+            let in_bounds: Self = cast(cast::<_, i64x2>(self.abs()).simd_lt(cast::<_, i64x2>(BOUNDS_LIMIT)));
 
-            // `abs` keeps the original sign.
-            bounds_mask.abs().bitselect(result_abs, self)
+            in_bounds.bitselect(result, self)
           }
         }
     }
