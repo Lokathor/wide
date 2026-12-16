@@ -1094,12 +1094,10 @@ impl f64x8 {
         fe.mul_add(LN2F_HI, res)
     }
 
-    #[cfg_attr(
-        not(all(target_arch = "aarch64", target_feature = "neon")),
-        cold,
-        inline(never)
-    )]
-    #[cfg_attr(all(target_arch = "aarch64", target_feature = "neon"), inline(always))]
+    // Keep out-of-line on AArch64 NEON too: 512-bit types span 4 NEON registers
+    // and inlining the slow path regresses the hot path via register pressure.
+    #[cold]
+    #[inline(never)]
     fn ln_subnormal_slow(self, is_pos_sub: Self) -> Self {
         const_f64_as_f64x8!(SUBN_EXP_SHIFT, 1022.0);
         // Normalize positive subnormals by 2^1022 without FP denormal arithmetic:
