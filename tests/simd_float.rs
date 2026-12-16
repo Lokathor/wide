@@ -595,12 +595,6 @@ fn test_mul_neg_add() {
 fn test_mul_sub() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[Simd; 3]>() {
-            // With wasm `relaxed-simd`, `mul_add` may be fused but `mul_sub`
-            // is a plain multiply and subtract.
-            #[cfg(all(target_arch = "wasm32", target_feature = "relaxed-simd"))]
-            assert_float_eq!(value.mul_sub(a, b), value * a - b, dbg!(value, a, b));
-
-            #[cfg(not(all(target_arch = "wasm32", target_feature = "relaxed-simd")))]
             assert_float_eq!(value.mul_sub(a, b), value.mul_add(a, -b), dbg!(value, a, b));
         }
     });

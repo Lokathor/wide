@@ -914,6 +914,8 @@ impl f64x2 {
             Self(_mm_fmsub_pd(self.0, a.0, b.0))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
             Self(vfmaq_f64(vnegq_f64(b.0), self.0, a.0))
+          } else if #[cfg(target_feature="relaxed-simd")] {
+            Self(f64x2_relaxed_madd(self.0, a.0, f64x2_neg(b.0)))
           } else {
             (self * a) - b
           }
