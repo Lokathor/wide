@@ -670,22 +670,7 @@ impl f32x8 {
     pub(crate) fn round_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx2")] {
-            const_f32_as_f32x8!(HALF_NEXT_DOWN, 0.5_f32.next_down());
-            const_f32_as_f32x8!(BOUNDS_LIMIT, 8388608.0);
-
-            let self_abs = self.abs();
-
-            let adjusted_self = self_abs + Self::HALF;
-            let result_abs = Self(_mm256_round_ps::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(adjusted_self.0));
-            // The addition breaks for `0.5.next_down()` which incorrectly rounds to
-            // `1.0`. This resets the result back to `0.0`.
-            let result_abs = result_abs & self_abs.simd_ne(HALF_NEXT_DOWN);
-
-            // Large value, infinity and NaN need special handling.
-            let bounds_mask: Self = cast(_mm256_cmpgt_epi32(cast(BOUNDS_LIMIT), cast(self_abs)));
-
-            // `abs` keeps the original sign.
-            bounds_mask.abs().bitselect(result_abs, self)
+            Self(_mm256_round_ps::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(self.add_signed_half_next_down().0))
           } else {
             let [a, b] = cast::<f32x8, [f32x4; 2]>(self);
             cast([a.round(), b.round()])

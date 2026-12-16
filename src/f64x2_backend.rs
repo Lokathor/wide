@@ -763,39 +763,9 @@ impl f64x2 {
     pub(crate) fn round_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="sse4.2")] {
-            const_f64_as_f64x2!(HALF_NEXT_DOWN, 0.5_f64.next_down());
-            const_f64_as_f64x2!(BOUNDS_LIMIT, 4503599627370496.0);
-
-            let self_abs = self.abs();
-
-            let adjusted_self = self_abs + Self::HALF;
-            let result_abs = Self(_mm_round_pd::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(adjusted_self.0));
-            // The addition breaks for `0.5.next_down()` which incorrectly rounds to
-            // `1.0`. This resets the result back to `0.0`.
-            let result_abs = result_abs & self_abs.simd_ne(HALF_NEXT_DOWN);
-
-            // Large value, infinity and NaN need special handling.
-            let bounds_mask: Self = cast(_mm_cmpgt_epi64(cast(BOUNDS_LIMIT), cast(self_abs)));
-
-            // `abs` keeps the original sign.
-            bounds_mask.abs().bitselect(result_abs, self)
+            Self(_mm_round_pd::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(self.add_signed_half_next_down().0))
           } else if #[cfg(target_feature="simd128")] {
-            const_f64_as_f64x2!(HALF_NEXT_DOWN, 0.5_f64.next_down());
-            const_f64_as_f64x2!(BOUNDS_LIMIT, 4503599627370496.0);
-
-            let self_abs = self.abs();
-
-            let adjusted_self = self_abs + Self::HALF;
-            let result_abs = Self(f64x2_trunc(adjusted_self.0));
-            // The addition breaks for `0.5.next_down()` which incorrectly rounds to
-            // `1.0`. This resets the result back to `0.0`.
-            let result_abs = result_abs & self_abs.simd_ne(HALF_NEXT_DOWN);
-
-            // Large value, infinity and NaN need special handling.
-            let bounds_mask = Self(i64x2_lt(self_abs.0, BOUNDS_LIMIT.0));
-
-            // `abs` keeps the original sign.
-            bounds_mask.abs().bitselect(result_abs, self)
+            Self(f64x2_trunc(self.add_signed_half_next_down().0))
           } else if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
             Self(vrndaq_f64(self.0))
           } else {

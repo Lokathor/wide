@@ -927,6 +927,21 @@ macro_rules! impl_simd_float {
         self.ceil_backend()
       }
 
+      /// Adds just under a half with the sign of each element, so that
+      /// truncating the result rounds half-way values away from `0.0`.
+      ///
+      /// Using the value below `0.5` keeps `0.5.next_down()` from rounding up
+      /// to `1.0`. Large values, infinity and NaN are unaffected by the
+      /// addition and the truncation.
+      #[allow(dead_code)]
+      #[inline]
+      #[must_use]
+      pub(crate) fn add_signed_half_next_down(self) -> Self {
+        const SIGN_MASK: $Simd = $Simd::splat(-0.0);
+        const HALF_NEXT_DOWN: $Simd = $Simd::splat((0.5 as $T).next_down());
+        self + (HALF_NEXT_DOWN | (self & SIGN_MASK))
+      }
+
       /// Returns the nearest integer to each input element. If a value is
       /// half-way between two integers, round away from `0.0`.
       ///
