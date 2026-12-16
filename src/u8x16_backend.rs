@@ -917,15 +917,7 @@ impl u8x16 {
             let sum = u8x16_add(sum, rhs);
             u8x16_extract_lane::<0>(sum)
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            let rhs = vqtbl1q_u8(self.0, SHUFFLE_1.0);
-            let sum = vaddq_u8(self.0, rhs);
-            let rhs = vqtbl1q_u8(sum, SHUFFLE_2.0);
-            let sum = vaddq_u8(sum, rhs);
-            let rhs = vqtbl1q_u8(sum, SHUFFLE_3.0);
-            let sum = vaddq_u8(sum, rhs);
-            let rhs = vqtbl1q_u8(sum, SHUFFLE_4.0);
-            let sum = vaddq_u8(sum, rhs);
-            vgetq_lane_u8(sum, 0)
+            vaddvq_u8(self.0)
           } else {
             let array: [u8; 16] = cast(self);
             array.into_iter().reduce(u8::wrapping_add).unwrap()
@@ -1195,15 +1187,7 @@ impl u8x16 {
             let max = u8x16_max(max, rhs);
             u8x16_extract_lane::<0>(max)
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            let rhs = vqtbl1q_u8(self.0, SHUFFLE_1.0);
-            let max = vmaxq_u8(self.0, rhs);
-            let rhs = vqtbl1q_u8(max, SHUFFLE_2.0);
-            let max = vmaxq_u8(max, rhs);
-            let rhs = vqtbl1q_u8(max, SHUFFLE_3.0);
-            let max = vmaxq_u8(max, rhs);
-            let rhs = vqtbl1q_u8(max, SHUFFLE_4.0);
-            let max = vmaxq_u8(max, rhs);
-            vgetq_lane_u8(max, 0)
+            vmaxvq_u8(self.0)
           } else {
             let array: [u8; 16] = cast(self);
             array.into_iter().reduce(u8::max).unwrap()
@@ -1248,15 +1232,7 @@ impl u8x16 {
             let min = u8x16_min(min, rhs);
             u8x16_extract_lane::<0>(min)
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            let rhs = vqtbl1q_u8(self.0, SHUFFLE_1.0);
-            let min = vminq_u8(self.0, rhs);
-            let rhs = vqtbl1q_u8(min, SHUFFLE_2.0);
-            let min = vminq_u8(min, rhs);
-            let rhs = vqtbl1q_u8(min, SHUFFLE_3.0);
-            let min = vminq_u8(min, rhs);
-            let rhs = vqtbl1q_u8(min, SHUFFLE_4.0);
-            let min = vminq_u8(min, rhs);
-            vgetq_lane_u8(min, 0)
+            vminvq_u8(self.0)
           } else {
             let array: [u8; 16] = cast(self);
             array.into_iter().reduce(u8::min).unwrap()
