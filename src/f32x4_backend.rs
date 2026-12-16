@@ -909,21 +909,12 @@ impl f32x4 {
         pick! {
           if #[cfg(target_feature="sse4.1")] {
             Self(_mm_round_ps::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(self.add_signed_half_next_down().0))
-          } else if #[cfg(target_feature="sse2")] {
-            let truncated = Self(_mm_cvtepi32_ps(_mm_cvttps_epi32(self.add_signed_half_next_down().0)));
-            self.round_from_truncated(truncated)
           } else if #[cfg(target_feature="simd128")] {
             Self(f32x4_trunc(self.add_signed_half_next_down().0))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             Self(vrndaq_f32(self.0))
           } else {
-            let adjusted_self = self.add_signed_half_next_down().to_array();
-            let truncated = Self::from_array([
-              adjusted_self[0] as i32 as f32,
-              adjusted_self[1] as i32 as f32,
-              adjusted_self[2] as i32 as f32,
-              adjusted_self[3] as i32 as f32,
-            ]);
+            let truncated = self.add_signed_half_next_down().fast_trunc_int().round_float();
             self.round_from_truncated(truncated)
           }
         }

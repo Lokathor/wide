@@ -769,11 +769,7 @@ impl f64x2 {
           } else if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
             Self(vrndaq_f64(self.0))
           } else {
-            let adjusted_self = self.add_signed_half_next_down().to_array();
-            let truncated = Self::from_array([
-              adjusted_self[0] as i64 as f64,
-              adjusted_self[1] as i64 as f64,
-            ]);
+            let truncated = self.add_signed_half_next_down().fast_trunc_int().round_float();
             self.round_from_truncated(truncated)
           }
         }
