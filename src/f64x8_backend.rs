@@ -624,25 +624,7 @@ impl f64x8 {
     pub(crate) fn round_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
-            const_f64_as_f64x8!(HALF_NEXT_DOWN, 0.5_f64.next_down());
-            const_f64_as_f64x8!(BOUNDS_LIMIT, 4503599627370496.0);
-
-            let self_abs = self.abs();
-
-            let adjusted_self = self_abs + Self::HALF;
-            let result_abs = Self(_mm512_roundscale_pd::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(adjusted_self.0));
-            // The addition breaks for `0.5.next_down()` which incorrectly rounds to
-            // `1.0`. This resets the result back to `0.0`.
-            let result_abs = result_abs & self_abs.simd_ne(HALF_NEXT_DOWN);
-
-            // Large value, infinity and NaN need special handling.
-            let bounds_mask: Self = cast(_mm512_maskz_mov_epi64(
-              _mm512_cmp_epi64_mask::<{_MM_CMPINT_LT}>(cast(self_abs), cast(BOUNDS_LIMIT)),
-              _mm512_set1_epi64(-1),
-            ));
-
-            // `abs` keeps the original sign.
-            bounds_mask.abs().bitselect(result_abs, self)
+            Self(_mm512_roundscale_pd::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(self.add_signed_half_next_down().0))
           } else {
             Self(Inner {
               lo: self.0.lo.round(),

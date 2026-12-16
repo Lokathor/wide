@@ -8,6 +8,12 @@
   across-lanes NEON intrinsics for `u8x16` `reduce_add`, `reduce_max` and
   `reduce_min` and `i8x16` `reduce_max` and `reduce_min`
 
+### Performance
+
+* [#422](https://github.com/Lokathor/wide/pull/422): Speed up `round` for
+  `f32x*` and `f64x*` on `sse4.1`, `avx2`, `avx512f` and `simd128`, and for
+  `f64x*` on targets without a SIMD path
+
 ### Fixed
 
 * [#415](https://github.com/Lokathor/wide/pull/415): Avoid premature overflow in
