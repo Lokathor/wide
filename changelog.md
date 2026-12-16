@@ -8,6 +8,11 @@
   across-lanes NEON intrinsics for `u8x16` `reduce_add`, `reduce_max` and
   `reduce_min` and `i8x16` `reduce_max` and `reduce_min`
 
+### Performance
+
+* [#420](https://github.com/Lokathor/wide/pull/420): Speed up `reduce_add` on
+  `simd128` for 8-bit and 16-bit integer vectors
+
 ### Fixed
 
 * [#415](https://github.com/Lokathor/wide/pull/415): Avoid premature overflow in

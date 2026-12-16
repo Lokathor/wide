@@ -791,6 +791,9 @@ impl u16x8 {
             let lo16 = _mm_srli_epi32::<16>(sum32);
             let sum16 = _mm_add_epi16(sum32, lo16);
             _mm_extract_epi16::<0>(sum16) as u16
+          } else if #[cfg(target_feature="simd128")] {
+            // the low 16 bits of the sum of the pairs are the wrapping sum
+            u32x4(u32x4_extadd_pairwise_u16x8(self.0)).reduce_add() as u16
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             vaddvq_u16(self.0)
           } else {
