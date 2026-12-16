@@ -1442,7 +1442,7 @@ impl f32x4 {
     }
 
     #[inline(always)]
-    fn ln_positive_normal<const SUBNORMAL_SCALED: bool>(x1: Self) -> Self {
+    fn ln_poly(x1: Self, e: Self) -> Self {
         const_f32_as_f32x4!(HALF, 0.5);
         const_f32_as_f32x4!(P0, 3.3333331174E-1);
         const_f32_as_f32x4!(P1, -2.4999993993E-1);
@@ -1455,18 +1455,11 @@ impl f32x4 {
         const_f32_as_f32x4!(P8, 7.0376836292E-2);
         const_f32_as_f32x4!(LN2F_HI, 0.693359375);
         const_f32_as_f32x4!(LN2F_LO, -2.12194440e-4);
-        const_f32_as_f32x4!(SUBN_EXP_SHIFT, 24.0);
 
         let x = Self::fraction_2(x1);
-        let e = Self::exponent(x1);
         let mask = x.simd_gt(Self::SQRT_2 * HALF);
         let x = (!mask).select(x + x, x);
         let fe = mask.select(e + Self::ONE, e);
-        let fe = if SUBNORMAL_SCALED {
-            fe - SUBN_EXP_SHIFT
-        } else {
-            fe
-        };
         let x = x - Self::ONE;
         let res = polynomial_8!(x, P0, P1, P2, P3, P4, P5, P6, P7, P8);
         let x2 = x * x;
@@ -1476,33 +1469,42 @@ impl f32x4 {
         fe.mul_add(LN2F_HI, res)
     }
 
+    #[cold]
+    #[inline(never)]
+    fn ln_subnormal_slow(self, is_pos_sub: Self) -> Self {
+        const_f32_as_f32x4!(SUBN_EXP_SHIFT, 126.0);
+        // Normalize positive subnormals by 2^126 without FP denormal arithmetic:
+        // for 0 < u <= 0x007f_ffff, f32::from_bits(u | 0x3F80_0000) - 1.0 == x * 2^126 exactly.
+        let sub_bits = cast::<_, u32x4>(is_pos_sub.select(self, Self::ZERO));
+        let x1 = cast::<_, Self>(sub_bits | u32x4::splat(0x3F80_0000)) - Self::ONE;
+        Self::ln_poly(x1, Self::exponent(x1) - SUBN_EXP_SHIFT)
+    }
+
     #[inline]
     pub(crate) fn ln_backend(self) -> Self {
-        const_f32_as_f32x4!(VM_SMALLEST_NORMAL, 1.17549435E-38);
-        const_f32_as_f32x4!(SUBN_SCALE, 16777216.0);
-
-        let res = Self::ln_positive_normal::<false>(self);
-        let overflow = !self.is_finite();
-        let underflow = self.simd_lt(VM_SMALLEST_NORMAL);
-        let mask = overflow | underflow;
-        if !mask.any() {
-            res
-        } else {
-            let is_zero = self.simd_eq(Self::ZERO);
-            let pos_subnormal = underflow & self.simd_gt(Self::ZERO);
-            let res = underflow.select(Self::nan_log(), res);
-            let res = is_zero.select(-Self::infinity(), res);
-            let res = overflow.select(self, res);
-            // This must come *after* overflow.select to overwrite ln(-∞) = -∞ to NaN
-            let res = (!self.is_finite() & self.is_sign_negative()).select(Self::nan_log(), res);
-            if pos_subnormal.any() {
-                let scaled = pos_subnormal.select(self, Self::ONE) * SUBN_SCALE;
-                let sub_res = Self::ln_positive_normal::<true>(scaled);
-                pos_subnormal.select(sub_res, res)
-            } else {
-                res
-            }
+        let res = Self::ln_poly(self, Self::exponent(self));
+        // Positive normal f32 bit patterns are 0x0080_0000..=0x7F7F_FFFF.
+        // Adding 0x7F80_0000 wraps them to i32::MIN..=-0x0100_0001; all other
+        // inputs (zeros, subnormals, negatives, infinities, NaNs) are > -0x0100_0001.
+        let bits = cast::<_, i32x4>(self);
+        let shifted = bits + i32x4::splat(0x7F80_0000);
+        let out_of_range = shifted.simd_gt(i32x4::splat(-0x0100_0001));
+        if !out_of_range.any() {
+            return res;
         }
+        let is_pos_sub = cast::<_, Self>(bits.simd_gt(i32x4::ZERO) & bits.simd_lt(i32x4::splat(0x0080_0000)));
+        let res = if is_pos_sub.any() {
+            is_pos_sub.select(self.ln_subnormal_slow(is_pos_sub), res)
+        } else {
+            res
+        };
+        let inf = Self::infinity();
+        // Map all negative numbers (finite negatives, negative subnormals, -inf)
+        // to all-1s NaN while preserving +-0.0, positive lanes, +inf, and NaN.
+        let x = self | self.simd_lt(Self::ZERO);
+        let res = x.simd_eq(Self::ZERO).select(-inf, res);
+        // x < +inf holds for +normal, +subnormal, and +-0.0; +inf and all NaNs take x.
+        x.simd_lt(inf).select(res, x)
     }
 
     #[inline]
@@ -2026,10 +2028,6 @@ impl f32x4 {
     #[inline]
     fn infinity() -> Self {
         cast::<_, f32x4>(i32x4::splat(0x7F800000))
-    }
-    #[inline]
-    fn nan_log() -> Self {
-        cast::<_, f32x4>(i32x4::splat(0x7FC00000 | 0x101 & 0x003FFFFF))
     }
     #[inline]
     fn nan_pow() -> Self {

@@ -1067,6 +1067,89 @@ fn test_log10() {
 }
 
 #[test]
+fn test_ln_subnormal_and_edge_cases() {
+    for_simd_types!(|T: Float, N| {
+        let min_sub = T::from_bits(1 as Unsigned);
+        let max_sub = T::MIN_POSITIVE.next_down();
+        let neg_nan = T::from_bits((-1 as Signed) as Unsigned);
+        let values = [
+            0.0 as T,
+            -0.0 as T,
+            min_sub,
+            -min_sub,
+            max_sub,
+            -max_sub,
+            T::MIN_POSITIVE,
+            -T::MIN_POSITIVE,
+            1.0 as T,
+            -1.0 as T,
+            T::MAX,
+            -T::MAX,
+            T::INFINITY,
+            T::NEG_INFINITY,
+            T::NAN,
+            neg_nan,
+        ];
+
+        for v in values {
+            let input = Simd::splat(v);
+            assert_float_eq!(
+                input.ln(),
+                Simd::splat(Libm::<T>::log(v)),
+                max_ulp_diff = 1,
+                dbg!(v)
+            );
+            assert_float_eq!(
+                input.log2(),
+                Simd::splat(Libm::<T>::log2(v)),
+                max_ulp_diff = 2,
+                dbg!(v)
+            );
+            assert_float_eq!(
+                input.log10(),
+                Simd::splat(Libm::<T>::log10(v)),
+                max_ulp_diff = 2,
+                dbg!(v)
+            );
+        }
+
+        for start in 0..values.len() {
+            let arr = core::array::from_fn(|i| values[(start + i) % values.len()]);
+            let input = Simd::from_array(arr);
+            assert_float_eq!(
+                input.ln(),
+                Simd::from_array(arr.map(Libm::<T>::log)),
+                max_ulp_diff = 1,
+                dbg!(arr)
+            );
+            assert_float_eq!(
+                input.log2(),
+                Simd::from_array(arr.map(Libm::<T>::log2)),
+                max_ulp_diff = 2,
+                dbg!(arr)
+            );
+            assert_float_eq!(
+                input.log10(),
+                Simd::from_array(arr.map(Libm::<T>::log10)),
+                max_ulp_diff = 2,
+                dbg!(arr)
+            );
+        }
+
+        assert_eq!(
+            Simd::splat(1.0 as T).ln().to_array()[0].to_bits(),
+            (0.0 as T).to_bits()
+        );
+        let mut mixed_one = [1.0 as T; N];
+        mixed_one[N - 1] = min_sub;
+        assert_eq!(
+            Simd::from_array(mixed_one).ln().to_array()[0].to_bits(),
+            (0.0 as T).to_bits()
+        );
+    });
+}
+
+#[test]
 fn test_powf_simd() {
     for_simd_types!(|T: Float, N| {
         for [x, n] in fuzz_iter::<[[T; N]; 2]>() {

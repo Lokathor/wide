@@ -1056,7 +1056,7 @@ impl f64x8 {
     }
 
     #[inline(always)]
-    fn ln_positive_normal<const SUBNORMAL_SCALED: bool>(x1: Self) -> Self {
+    fn ln_poly(x1: Self, e: Self) -> Self {
         const_f64_as_f64x8!(HALF, 0.5);
         const_f64_as_f64x8!(P0, 7.70838733755885391666E0);
         const_f64_as_f64x8!(P1, 1.79368678507819816313E1);
@@ -1078,18 +1078,11 @@ impl f64x8 {
         const_f64_as_f64x8!(LN2F_HI, f64::from_bits(0x3FE62E42FEE00000));
         const_f64_as_f64x8!(LN2F_LO, f64::from_bits(0x3DEA39EF35793C76));
         const_f64_as_f64x8!(VM_SQRT2, 1.414213562373095048801);
-        const_f64_as_f64x8!(SUBN_EXP_SHIFT, 54.0);
 
         let x = Self::fraction_2(x1);
-        let e = Self::exponent(x1);
         let mask = x.simd_gt(VM_SQRT2 * HALF);
         let x = (!mask).select(x + x, x);
         let fe = mask.select(e + Self::ONE, e);
-        let fe = if SUBNORMAL_SCALED {
-            fe - SUBN_EXP_SHIFT
-        } else {
-            fe
-        };
         let x = x - Self::ONE;
         let px = polynomial_5!(x, P0, P1, P2, P3, P4, P5);
         let x2 = x * x;
@@ -1101,33 +1094,39 @@ impl f64x8 {
         fe.mul_add(LN2F_HI, res)
     }
 
+    #[cold]
+    #[inline(never)]
+    fn ln_subnormal_slow(self, is_pos_sub: Self) -> Self {
+        const_f64_as_f64x8!(SUBN_EXP_SHIFT, 1022.0);
+        // Normalize positive subnormals by 2^1022 without FP denormal arithmetic:
+        // for 0 < u <= 0x000f_ffff_ffff_ffff, f64::from_bits(u | 0x3FF0_0000_0000_0000) - 1.0 == x * 2^1022.
+        let sub_bits = cast::<_, u64x8>(is_pos_sub.select(self, Self::ZERO));
+        let x1 = cast::<_, Self>(sub_bits | u64x8::splat(0x3FF0_0000_0000_0000)) - Self::ONE;
+        Self::ln_poly(x1, Self::exponent(x1) - SUBN_EXP_SHIFT)
+    }
+
     #[inline]
     pub(crate) fn ln_backend(self) -> Self {
         const_f64_as_f64x8!(VM_SMALLEST_NORMAL, 2.2250738585072014E-308);
-        const_f64_as_f64x8!(SUBN_SCALE, 1.8014398509481984e16);
 
-        let res = Self::ln_positive_normal::<false>(self);
-        let overflow = !self.is_finite();
-        let underflow = self.simd_lt(VM_SMALLEST_NORMAL);
-        let mask = overflow | underflow;
-        if !mask.any() {
-            res
-        } else {
-            let is_zero = self.simd_eq(Self::ZERO);
-            let pos_subnormal = underflow & self.simd_gt(Self::ZERO);
-            let res = underflow.select(Self::nan_log(), res);
-            let res = is_zero.select(-Self::infinity(), res);
-            let res = overflow.select(self, res);
-            // This must come *after* overflow.select to overwrite ln(-∞) = -∞ to NaN
-            let res = (!self.is_finite() & self.is_sign_negative()).select(Self::nan_log(), res);
-            if pos_subnormal.any() {
-                let scaled = pos_subnormal.select(self, Self::ONE) * SUBN_SCALE;
-                let sub_res = Self::ln_positive_normal::<true>(scaled);
-                pos_subnormal.select(sub_res, res)
-            } else {
-                res
-            }
+        let res = Self::ln_poly(self, Self::exponent(self));
+        let inf = Self::infinity();
+        let ge_min = self.simd_ge(VM_SMALLEST_NORMAL);
+        if (ge_min & self.simd_lt(inf)).all() {
+            return res;
         }
+        let is_pos_sub = self.simd_gt(Self::ZERO) & !ge_min;
+        let res = if is_pos_sub.any() {
+            is_pos_sub.select(self.ln_subnormal_slow(is_pos_sub), res)
+        } else {
+            res
+        };
+        // Map all negative numbers (finite negatives, negative subnormals, -inf)
+        // to all-1s NaN while preserving +-0.0, positive lanes, +inf, and NaN.
+        let x = self | self.simd_lt(Self::ZERO);
+        let res = x.simd_eq(Self::ZERO).select(-inf, res);
+        // x < +inf holds for +normal, +subnormal, and +-0.0; +inf and all NaNs take x.
+        x.simd_lt(inf).select(res, x)
     }
 
     #[inline]
@@ -1871,10 +1870,6 @@ impl f64x8 {
     #[inline]
     fn infinity() -> Self {
         cast::<_, f64x8>(i64x8::splat(0x7FF0000000000000))
-    }
-    #[inline]
-    fn nan_log() -> Self {
-        cast::<_, f64x8>(i64x8::splat(0x7FF8000000000000 | 0x101 << 29))
     }
     #[inline]
     fn nan_pow() -> Self {
