@@ -769,20 +769,12 @@ impl f64x2 {
           } else if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
             Self(vrndaq_f64(self.0))
           } else {
-            const SIGN_MASK: f64x2 = f64x2::splat(-0.0);
-            const_f64_as_f64x2!(BOUNDS_LIMIT, 4503599627370496.0);
-
             let adjusted_self = self.add_signed_half_next_down().to_array();
-            // The sign keeps `-0.0` for values that truncate to zero.
-            let result = Self::from_array([
+            let truncated = Self::from_array([
               adjusted_self[0] as i64 as f64,
               adjusted_self[1] as i64 as f64,
-            ]) | (self & SIGN_MASK);
-
-            // Large value, infinity and NaN need special handling.
-            let in_bounds: Self = cast(cast::<_, i64x2>(self.abs()).simd_lt(cast::<_, i64x2>(BOUNDS_LIMIT)));
-
-            in_bounds.bitselect(result, self)
+            ]);
+            self.round_from_truncated(truncated)
           }
         }
     }

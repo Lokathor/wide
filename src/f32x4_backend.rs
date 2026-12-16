@@ -910,38 +910,21 @@ impl f32x4 {
           if #[cfg(target_feature="sse4.1")] {
             Self(_mm_round_ps::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(self.add_signed_half_next_down().0))
           } else if #[cfg(target_feature="sse2")] {
-            const SIGN_MASK: f32x4 = f32x4::splat(-0.0);
-            const_f32_as_f32x4!(BOUNDS_LIMIT, 8388608.0);
-
-            // The sign keeps `-0.0` for values that truncate to zero.
-            let result = Self(_mm_cvtepi32_ps(_mm_cvttps_epi32(self.add_signed_half_next_down().0)))
-              | (self & SIGN_MASK);
-
-            // Large value, infinity and NaN need special handling.
-            let in_bounds: Self = cast(_mm_cmplt_epi32(cast(self.abs()), cast(BOUNDS_LIMIT)));
-
-            in_bounds.bitselect(result, self)
+            let truncated = Self(_mm_cvtepi32_ps(_mm_cvttps_epi32(self.add_signed_half_next_down().0)));
+            self.round_from_truncated(truncated)
           } else if #[cfg(target_feature="simd128")] {
             Self(f32x4_trunc(self.add_signed_half_next_down().0))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             Self(vrndaq_f32(self.0))
           } else {
-            const SIGN_MASK: f32x4 = f32x4::splat(-0.0);
-            const_f32_as_f32x4!(BOUNDS_LIMIT, 8388608.0);
-
             let adjusted_self = self.add_signed_half_next_down().to_array();
-            // The sign keeps `-0.0` for values that truncate to zero.
-            let result = Self::from_array([
+            let truncated = Self::from_array([
               adjusted_self[0] as i32 as f32,
               adjusted_self[1] as i32 as f32,
               adjusted_self[2] as i32 as f32,
               adjusted_self[3] as i32 as f32,
-            ]) | (self & SIGN_MASK);
-
-            // Large value, infinity and NaN need special handling.
-            let in_bounds: Self = cast(cast::<_, i32x4>(self.abs()).simd_lt(cast::<_, i32x4>(BOUNDS_LIMIT)));
-
-            in_bounds.bitselect(result, self)
+            ]);
+            self.round_from_truncated(truncated)
           }
         }
     }

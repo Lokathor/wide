@@ -942,6 +942,25 @@ macro_rules! impl_simd_float {
         self + (HALF_NEXT_DOWN | (self & SIGN_MASK))
       }
 
+      /// Completes `round` for backends that truncate through an integer
+      /// conversion, which only works for small values.
+      ///
+      /// `truncated` is the truncation of `self.add_signed_half_next_down()`.
+      /// This keeps the sign for results that are `-0.0`, and returns large
+      /// values, infinity and NaN as they are.
+      #[allow(dead_code)]
+      #[inline]
+      #[must_use]
+      pub(crate) fn round_from_truncated(self, truncated: Self) -> Self {
+        const SIGN_MASK: $Simd = $Simd::splat(-0.0);
+        const BOUNDS_LIMIT: $Simd = $Simd::splat((1u64 << (<$T>::MANTISSA_DIGITS - 1)) as $T);
+
+        let self_abs_bits: $SignedSimd = bytemuck::cast(self.abs());
+        let limit_bits: $SignedSimd = bytemuck::cast(BOUNDS_LIMIT);
+        let in_bounds: Self = bytemuck::cast(self_abs_bits.simd_lt(limit_bits));
+        in_bounds.bitselect(truncated | (self & SIGN_MASK), self)
+      }
+
       /// Returns the nearest integer to each input element. If a value is
       /// half-way between two integers, round away from `0.0`.
       ///
