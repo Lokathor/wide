@@ -380,7 +380,40 @@ fn test_is_infinite() {
 #[test]
 fn test_round() {
     for_simd_types!(|T: Float, N| {
-        for value in fuzz_iter::<[T; N]>() {
+        let two_pow_mantissa = (1u64 << (T::MANTISSA_DIGITS - 1)) as T;
+        let values = [
+            0.5,
+            T::next_down(0.5),
+            -0.5,
+            -T::next_down(0.5),
+            1.5,
+            2.5,
+            -2.5,
+            two_pow_mantissa.next_down(),
+            two_pow_mantissa,
+            two_pow_mantissa + 1.0,
+            -two_pow_mantissa,
+            T::MAX,
+            T::MIN,
+            T::INFINITY,
+            T::NEG_INFINITY,
+            T::NAN,
+            -T::NAN,
+            0.0,
+            -0.0,
+            T::MIN_POSITIVE,
+            -T::MIN_POSITIVE,
+            T::from_bits(1),
+            -T::from_bits(1),
+        ];
+        let ring: Vec<T> = values
+            .into_iter()
+            .cycle()
+            .take(values.len() + N - 1)
+            .collect();
+        let edge_cases = ring.windows(N).map(|w| w.try_into().unwrap());
+
+        for value in edge_cases.chain(fuzz_iter::<[T; N]>()) {
             let expected = Simd::from_array(value.map(T::round));
             let actual = Simd::from_array(value).round();
 
