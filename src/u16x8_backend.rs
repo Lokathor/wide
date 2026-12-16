@@ -174,15 +174,7 @@ impl u16x8 {
           } else if #[cfg(target_feature="simd128")] {
             u16x8_bitmask(self.0) as u32
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            // set all to 1 if top bit is set, else 0
-            let masked = vcltzq_s16(self.cast_signed().0);
-
-            // select the right bit out of each lane
-            let selectbit = Self::from_array([1, 2, 4, 8, 16, 32, 64, 128]).0;
-            let r = vandq_u16(masked, selectbit);
-
-            // horizontally add the 16-bit lanes
-            vaddvq_u16(r) as u32
+            Self::neon_bitmask(self.0)
            } else {
             ((self.0.arr[0].cast_signed() < 0) as u32) |
             ((self.0.arr[1].cast_signed() < 0) as u32) << 1 |
@@ -1481,6 +1473,33 @@ impl u16x8 {
         const WITHIN_LANE: u16x8 = u16x8::splat(u16::from_ne_bytes([0, 1]));
 
         cast::<u16x8, u8x16>(base | WITHIN_LANE)
+    }
+}
+}
+
+safe_target_feature! {
+impl u16x8 {
+    /// The bitmask of the top bits of the 16-bit lanes.
+    #[cfg(all(target_feature = "neon", target_arch = "aarch64"))]
+    #[inline]
+    pub(crate) fn neon_bitmask(lanes: uint16x8_t) -> u32 {
+        // set all to 1 if top bit is set, else 0
+        let masked = vcltzq_s16(vreinterpretq_s16_u16(lanes));
+
+        // select the right bit out of each lane
+        let selectbit = Self::from_array([1, 2, 4, 8, 16, 32, 64, 128]).0;
+        let r = vandq_u16(masked, selectbit);
+
+        // horizontally add the 16-bit lanes
+        u32::from(vaddvq_u16(r))
+    }
+
+    /// The top byte of each 16-bit lane of two vectors, which holds the top
+    /// bit of the lane, as the bytes of one vector.
+    #[cfg(all(target_feature = "neon", target_arch = "aarch64"))]
+    #[inline]
+    pub(crate) fn neon_top_bytes(lo: uint16x8_t, hi: uint16x8_t) -> uint8x16_t {
+        vuzp2q_u8(vreinterpretq_u8_u16(lo), vreinterpretq_u8_u16(hi))
     }
 }
 }

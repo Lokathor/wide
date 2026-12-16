@@ -30,7 +30,7 @@ nightly_wasm64 = []
 
 [dependencies]
 serde_core = { version = "1", default-features = false, optional = true }
-bytemuck = { version = "1.24.0", features = ["avx512_simd"] }
+bytemuck = { version = "1.24.0", features = ["avx512_simd", "aarch64_simd"] }
 
 [dev-dependencies]
 bincode = { version = "1.3.3" }

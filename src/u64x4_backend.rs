@@ -114,6 +114,8 @@ impl u64x4 {
           if #[cfg(target_feature="avx2")] {
             // use f64 move_mask since it is the same size as i64
             _mm256_movemask_pd(cast(self.0)) as u32
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            u32x4::neon_bitmask(u64x2::neon_top_halves(self.0.lo.0, self.0.hi.0))
           } else {
             self.0.lo.to_bitmask() | (self.0.hi.to_bitmask() << 2)
           }

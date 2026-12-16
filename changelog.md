@@ -10,6 +10,9 @@
 
 ### Performance
 
+* [#418](https://github.com/Lokathor/wide/pull/418): Speed up `to_bitmask` on
+  `aarch64` NEON for the wider integer and float types
+
 * [#420](https://github.com/Lokathor/wide/pull/420): Speed up `reduce_add` on
   `simd128` for 8-bit and 16-bit integer vectors
 * [#422](https://github.com/Lokathor/wide/pull/422): Speed up `round` for

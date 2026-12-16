@@ -140,6 +140,12 @@ impl u32x16 {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             _mm512_movepi32_mask(self.0) as u32
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            let (lo, hi) = (self.0.lo.0, self.0.hi.0);
+            u8x16::neon_bitmask([u16x8::neon_top_bytes(
+              u32x4::neon_top_halves(lo.lo.0, lo.hi.0),
+              u32x4::neon_top_halves(hi.lo.0, hi.hi.0),
+            )]) as u32
           } else {
             f32x16::to_bitmask(cast(self))
           }

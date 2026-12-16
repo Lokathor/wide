@@ -1085,3 +1085,15 @@ impl u64x2 {
     }
 }
 }
+
+safe_target_feature! {
+impl u64x2 {
+    /// The top half of each 64-bit lane of two vectors, which holds the top
+    /// bit of the lane, as the 32-bit lanes of one vector.
+    #[cfg(all(target_feature = "neon", target_arch = "aarch64"))]
+    #[inline]
+    pub(crate) fn neon_top_halves(lo: uint64x2_t, hi: uint64x2_t) -> uint32x4_t {
+        vuzp2q_u32(vreinterpretq_u32_u64(lo), vreinterpretq_u32_u64(hi))
+    }
+}
+}

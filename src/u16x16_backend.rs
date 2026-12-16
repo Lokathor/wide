@@ -117,7 +117,9 @@ impl u16x16 {
           if #[cfg(target_feature="sse2")] {
               let [a,b] = cast::<_,[__m128i;2]>(self);
               _mm_movemask_epi8( _mm_packs_epi16(a,b)) as u32
-            } else {
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            u8x16::neon_bitmask([u16x8::neon_top_bytes(self.0.lo.0, self.0.hi.0)]) as u32
+          } else {
             self.0.lo.to_bitmask() | (self.0.hi.to_bitmask() << 8)
           }
         }
