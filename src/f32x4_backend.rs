@@ -1469,8 +1469,12 @@ impl f32x4 {
         fe.mul_add(LN2F_HI, res)
     }
 
-    #[cold]
-    #[inline(never)]
+    #[cfg_attr(
+        not(all(target_arch = "aarch64", target_feature = "neon")),
+        cold,
+        inline(never)
+    )]
+    #[cfg_attr(all(target_arch = "aarch64", target_feature = "neon"), inline(always))]
     fn ln_subnormal_slow(self, is_pos_sub: Self) -> Self {
         const_f32_as_f32x4!(SUBN_EXP_SHIFT, 126.0);
         // Normalize positive subnormals by 2^126 without FP denormal arithmetic:

@@ -1079,8 +1079,12 @@ impl f64x4 {
         fe.mul_add(LN2F_HI, res)
     }
 
-    #[cold]
-    #[inline(never)]
+    #[cfg_attr(
+        not(all(target_arch = "aarch64", target_feature = "neon")),
+        cold,
+        inline(never)
+    )]
+    #[cfg_attr(all(target_arch = "aarch64", target_feature = "neon"), inline(always))]
     fn ln_subnormal_slow(self, is_pos_sub: Self) -> Self {
         const_f64_as_f64x4!(SUBN_EXP_SHIFT, 1022.0);
         // Normalize positive subnormals by 2^1022 without FP denormal arithmetic:
@@ -1092,16 +1096,34 @@ impl f64x4 {
 
     #[inline]
     pub(crate) fn ln_backend(self) -> Self {
-        const_f64_as_f64x4!(VM_SMALLEST_NORMAL, 2.2250738585072014E-308);
-
         let res = Self::ln_poly(self, Self::exponent(self));
         let inf = Self::infinity();
-        let ge_min = self.simd_ge(VM_SMALLEST_NORMAL);
-        if (ge_min & self.simd_lt(inf)).all() {
-            return res;
+        pick! {
+            if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
+                // Positive normal f64 bit patterns are 0x0010_0000_0000_0000..=0x7FEF_FFFF_FFFF_FFFF.
+                // Adding 0x7FF0_0000_0000_0000 wraps them to i64::MIN..=-0x0020_0000_0000_0001;
+                // all other inputs (zeros, subnormals, negatives, infinities, NaNs) are > that.
+                let bits = cast::<_, i64x4>(self);
+                let shifted = bits + i64x4::splat(0x7FF0_0000_0000_0000);
+                let out_of_range = shifted.simd_gt(i64x4::splat(-0x0020_0000_0000_0001));
+                if !cast::<_, i32x8>(out_of_range).any() {
+                    return res;
+                }
+                let is_pos_sub = cast::<_, Self>(
+                    bits.simd_gt(i64x4::ZERO) & bits.simd_lt(i64x4::splat(0x0010_0000_0000_0000)),
+                );
+                let has_pos_sub = cast::<_, i32x8>(is_pos_sub).any();
+            } else {
+                const_f64_as_f64x4!(VM_SMALLEST_NORMAL, 2.2250738585072014E-308);
+                let ge_min = self.simd_ge(VM_SMALLEST_NORMAL);
+                if (ge_min & self.simd_lt(inf)).all() {
+                    return res;
+                }
+                let is_pos_sub = self.simd_gt(Self::ZERO) & !ge_min;
+                let has_pos_sub = is_pos_sub.any();
+            }
         }
-        let is_pos_sub = self.simd_gt(Self::ZERO) & !ge_min;
-        let res = if is_pos_sub.any() {
+        let res = if has_pos_sub {
             is_pos_sub.select(self.ln_subnormal_slow(is_pos_sub), res)
         } else {
             res
