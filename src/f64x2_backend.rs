@@ -899,6 +899,8 @@ impl f64x2 {
             Self(_mm_fmadd_pd(self.0, a.0, b.0))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
             Self(vfmaq_f64(b.0, self.0, a.0))
+          } else if #[cfg(target_feature="relaxed-simd")] {
+            Self(f64x2_relaxed_madd(self.0, a.0, b.0))
           } else {
             (self * a) + b
           }
@@ -925,6 +927,8 @@ impl f64x2 {
               Self(_mm_fnmadd_pd(self.0, a.0, b.0))
             } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
               Self(vfmsq_f64(b.0, self.0, a.0))
+            } else if #[cfg(target_feature="relaxed-simd")] {
+              Self(f64x2_relaxed_nmadd(self.0, a.0, b.0))
             } else {
               b - (self * a)
             }
@@ -938,6 +942,8 @@ impl f64x2 {
               Self(_mm_fnmsub_pd(self.0, a.0, b.0))
             } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
               Self(vnegq_f64(vfmaq_f64(b.0, self.0, a.0)))
+            } else if #[cfg(target_feature="relaxed-simd")] {
+              Self(f64x2_relaxed_nmadd(self.0, a.0, f64x2_neg(b.0)))
             } else {
               -(self * a) - b
             }

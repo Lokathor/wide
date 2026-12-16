@@ -549,9 +549,20 @@ fn test_mul_add() {
                 .mul_add(Simd::from_array(a), Simd::from_array(b))
                 .to_array();
 
+            // On wasm, `f64::mul_add` calls the target's libm `fma`, which
+            // returns `+0.0` where a correct fused multiply-add (like the
+            // relaxed-simd one) returns `-0.0`: a negative product that
+            // underflows, plus `+0.0`. So the sign of zero can't be compared
+            // there; everywhere else it is compared exactly.
+            let eq = |x: T, y: T| {
+                if cfg!(target_family = "wasm") {
+                    float_eq!(x, y, 0.0 = -0.0)
+                } else {
+                    float_eq!(x, y)
+                }
+            };
             assert!(
-                (0..N).all(|i| float_eq!(actual[i], expected_unfused[i])
-                    || float_eq!(actual[i], expected_fused[i])),
+                (0..N).all(|i| eq(actual[i], expected_unfused[i]) || eq(actual[i], expected_fused[i])),
                 dbg!(value, a, b, expected_unfused, expected_fused, actual)
             );
 
@@ -584,6 +595,12 @@ fn test_mul_neg_add() {
 fn test_mul_sub() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[Simd; 3]>() {
+            // With wasm `relaxed-simd`, `mul_add` may be fused but `mul_sub`
+            // is a plain multiply and subtract.
+            #[cfg(all(target_arch = "wasm32", target_feature = "relaxed-simd"))]
+            assert_float_eq!(value.mul_sub(a, b), value * a - b, dbg!(value, a, b));
+
+            #[cfg(not(all(target_arch = "wasm32", target_feature = "relaxed-simd")))]
             assert_float_eq!(value.mul_sub(a, b), value.mul_add(a, -b), dbg!(value, a, b));
         }
     });
