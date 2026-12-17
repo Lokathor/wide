@@ -1027,8 +1027,8 @@ impl f64x4 {
         result
     }
 
-    #[inline]
-    pub(crate) fn ln_backend(self) -> Self {
+    #[inline(always)]
+    fn ln_poly(x1: Self, e: Self) -> Self {
         const_f64_as_f64x4!(HALF, 0.5);
         const_f64_as_f64x4!(P0, 7.70838733755885391666E0);
         const_f64_as_f64x4!(P1, 1.79368678507819816313E1);
@@ -1050,11 +1050,8 @@ impl f64x4 {
         const_f64_as_f64x4!(LN2F_HI, f64::from_bits(0x3FE62E42FEE00000));
         const_f64_as_f64x4!(LN2F_LO, f64::from_bits(0x3DEA39EF35793C76));
         const_f64_as_f64x4!(VM_SQRT2, 1.414213562373095048801);
-        const_f64_as_f64x4!(VM_SMALLEST_NORMAL, 2.2250738585072014E-308);
 
-        let x1 = self;
         let x = Self::fraction_2(x1);
-        let e = Self::exponent(x1);
         let mask = x.simd_gt(VM_SQRT2 * HALF);
         let x = (!mask).select(x + x, x);
         let fe = mask.select(e + Self::ONE, e);
@@ -1066,25 +1063,64 @@ impl f64x4 {
         let res = px / qx;
         let res = fe.mul_add(LN2F_LO, res);
         let res = res + x2.mul_neg_add(HALF, x);
-        let res = fe.mul_add(LN2F_HI, res);
-        let overflow = !self.is_finite();
-        let underflow = x1.simd_lt(VM_SMALLEST_NORMAL);
-        let mask = overflow | underflow;
-        if !mask.any() {
-            res
-        } else {
-            let is_zero = self.is_zero_or_subnormal();
-            let res = underflow.select(Self::nan_log(), res);
-            // Note: is_zero_or_subnormal() lumps subnormals (exponent==0) with zero.
-            // Both get -Inf here. True subnormal inputs (~5e-324..2.225e-308) should
-            // produce a finite negative result, but are vanishingly rare in
-            // practice.
-            let res = is_zero.select(-Self::infinity(), res);
-            let res = overflow.select(self, res);
-            // This must come *after* overflow.blend to overwrite ln(-∞) = -∞ to NaN
-            let res = (!self.is_finite() & self.is_sign_negative()).select(Self::nan_log(), res);
-            res
+        fe.mul_add(LN2F_HI, res)
+    }
+
+    #[cfg_attr(
+        not(all(target_arch = "aarch64", target_feature = "neon")),
+        cold,
+        inline(never)
+    )]
+    #[cfg_attr(all(target_arch = "aarch64", target_feature = "neon"), inline(always))]
+    fn ln_subnormal_slow(self, is_pos_sub: Self) -> Self {
+        const_f64_as_f64x4!(SUBN_EXP_SHIFT, 1022.0);
+        // Normalize positive subnormals by 2^1022 without FP denormal arithmetic:
+        // for 0 < u <= 0x000f_ffff_ffff_ffff, f64::from_bits(u | 0x3FF0_0000_0000_0000) - 1.0 == x * 2^1022.
+        let sub_bits = cast::<_, u64x4>(is_pos_sub.select(self, Self::ZERO));
+        let x1 = cast::<_, Self>(sub_bits | u64x4::splat(0x3FF0_0000_0000_0000)) - Self::ONE;
+        Self::ln_poly(x1, Self::exponent(x1) - SUBN_EXP_SHIFT)
+    }
+
+    #[inline]
+    pub(crate) fn ln_backend(self) -> Self {
+        let res = Self::ln_poly(self, Self::exponent(self));
+        let inf = Self::infinity();
+        pick! {
+            if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
+                // Positive normal f64 bit patterns are 0x0010_0000_0000_0000..=0x7FEF_FFFF_FFFF_FFFF.
+                // Adding 0x7FF0_0000_0000_0000 wraps them to i64::MIN..=-0x0020_0000_0000_0001;
+                // all other inputs (zeros, subnormals, negatives, infinities, NaNs) are > that.
+                let bits = cast::<_, i64x4>(self);
+                let shifted = bits + i64x4::splat(0x7FF0_0000_0000_0000);
+                let out_of_range = shifted.simd_gt(i64x4::splat(-0x0020_0000_0000_0001));
+                if !cast::<_, i32x8>(out_of_range).any() {
+                    return res;
+                }
+                let is_pos_sub = cast::<_, Self>(
+                    bits.simd_gt(i64x4::ZERO) & bits.simd_lt(i64x4::splat(0x0010_0000_0000_0000)),
+                );
+                let has_pos_sub = cast::<_, i32x8>(is_pos_sub).any();
+            } else {
+                const_f64_as_f64x4!(VM_SMALLEST_NORMAL, 2.2250738585072014E-308);
+                let ge_min = self.simd_ge(VM_SMALLEST_NORMAL);
+                if (ge_min & self.simd_lt(inf)).all() {
+                    return res;
+                }
+                let is_pos_sub = self.simd_gt(Self::ZERO) & !ge_min;
+                let has_pos_sub = is_pos_sub.any();
+            }
         }
+        let res = if has_pos_sub {
+            is_pos_sub.select(self.ln_subnormal_slow(is_pos_sub), res)
+        } else {
+            res
+        };
+        // Map all negative numbers (finite negatives, negative subnormals, -inf)
+        // to all-1s NaN while preserving +-0.0, positive lanes, +inf, and NaN.
+        let x = self | self.simd_lt(Self::ZERO);
+        let res = x.simd_eq(Self::ZERO).select(-inf, res);
+        // x < +inf holds for +normal, +subnormal, and +-0.0; +inf and all NaNs take x.
+        x.simd_lt(inf).select(res, x)
     }
 
     #[inline]
@@ -1828,10 +1864,6 @@ impl f64x4 {
     #[inline]
     fn infinity() -> Self {
         cast::<_, f64x4>(i64x4::splat(0x7FF0000000000000))
-    }
-    #[inline]
-    fn nan_log() -> Self {
-        cast::<_, f64x4>(i64x4::splat(0x7FF8000000000000 | 0x101 << 29))
     }
     #[inline]
     fn nan_pow() -> Self {
