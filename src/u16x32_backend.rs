@@ -138,6 +138,12 @@ impl u16x32 {
           if #[cfg(target_feature="avx512bw")] {
             // use f16 move_mask since it is the same size as i16
             _mm512_movepi16_mask(self.0) as u32
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            let (lo, hi) = (self.0.lo.0, self.0.hi.0);
+            u8x16::neon_bitmask([
+              u16x8::neon_top_bytes(lo.lo.0, lo.hi.0),
+              u16x8::neon_top_bytes(hi.lo.0, hi.hi.0),
+            ]) as u32
           } else if #[cfg(target_feature="simd128")] {
             // narrowing keeps the sign of each lane
             let (lo, hi) = (self.0.lo.0, self.0.hi.0);

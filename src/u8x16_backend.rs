@@ -254,23 +254,7 @@ impl u8x16 {
           } else if #[cfg(target_feature="simd128")] {
             u8x16_bitmask(self.0) as u32
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            // set all to 1 if top bit is set, else 0
-            let masked = vcltzq_s8(self.cast_signed().0);
-
-            // select the right bit out of each lane
-            let selectbit = Self::from_array([
-              1u8, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128,
-            ]).0;
-            let out = vandq_u8(masked, selectbit);
-
-            // interleave the lanes so that a 16-bit sum accumulates the bits in the right order
-            let table = Self::from_array([
-              0u8, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15,
-            ]).0;
-            let r = vqtbl1q_u8(out, table);
-
-            // horizontally add the 16-bit lanes
-            vaddvq_u16(vreinterpretq_u16_u8(r)) as u32
+            Self::neon_bitmask([self.0]) as u32
            } else {
             ((self.0.arr[0].cast_signed() < 0) as u32) |
             ((self.0.arr[1].cast_signed() < 0) as u32) << 1 |
@@ -1636,6 +1620,53 @@ impl u8x16 {
                     clamp(rhs.as_array()[7]),
                 ])
             }
+        }
+    }
+}
+}
+
+safe_target_feature! {
+impl u8x16 {
+    /// The bitmask of the top bits of the bytes of 1, 2 or 4 vectors, in order.
+    ///
+    /// Wider lanes can use this too, once narrowed to their top bytes.
+    #[cfg(all(target_feature = "neon", target_arch = "aarch64"))]
+    #[inline]
+    pub(crate) fn neon_bitmask<const N: usize>(vectors: [uint8x16_t; N]) -> u64 {
+        const { assert!(N == 1 || N == 2 || N == 4) };
+
+        // for each byte, the bit at its position within its group of 8
+        // bytes if its top bit is set, else 0
+        let weights = Self::from_array([
+            1u8, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128,
+        ])
+        .0;
+        let bits = vectors.map(|bytes| vandq_u8(vcltzq_s8(vreinterpretq_s8_u8(bytes)), weights));
+
+        // pairwise adds combine each group of 8 bytes into one byte, so that
+        // the bytes of the result are the bytes of the bitmask. Every byte
+        // has its own bit, so nothing carries and the adds are bitwise ORs,
+        // which NEON has no pairwise form of.
+        // First, pairs of registers are added until one is left, then it is
+        // added to itself until each group of 8 bytes is a single byte.
+        let mut sums = bits;
+        let mut count = N;
+        while count > 1 {
+            count /= 2;
+            for i in 0..count {
+                sums[i] = vpaddq_u8(sums[2 * i], sums[2 * i + 1]);
+            }
+        }
+        let mut sums = sums[0];
+        for _ in 0..3 - N.ilog2() {
+            sums = vpaddq_u8(sums, sums);
+        }
+
+        // the first 2 * N bytes are the bitmask
+        match N {
+            1 => bytemuck::cast::<_, u16x8>(sums).extract_const::<0>() as u64,
+            2 => bytemuck::cast::<_, u32x4>(sums).extract_const::<0>() as u64,
+            _ => bytemuck::cast::<_, u64x2>(sums).extract_const::<0>(),
         }
     }
 }

@@ -125,6 +125,8 @@ impl u8x32 {
         pick! {
           if #[cfg(target_feature="avx2")] {
             _mm256_movemask_epi8(self.0) as u32
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            u8x16::neon_bitmask([self.0.lo.0, self.0.hi.0]) as u32
           } else {
             self.0.lo.to_bitmask() | (self.0.hi.to_bitmask() << 16)
           }
