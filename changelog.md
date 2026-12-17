@@ -49,6 +49,20 @@
 * [#415](https://github.com/Lokathor/wide/pull/415): Avoid premature overflow in
   `sinh` and `cosh` for large finite `f32x*` and `f64x*` inputs
 
+* [#425](https://github.com/Lokathor/wide/pull/425): Fix float `max`, `min`,
+  `reduce_max` and `reduce_min` propagating signaling NaNs instead of ignoring
+  them on `aarch64` targets
+
+* [#425](https://github.com/Lokathor/wide/pull/425): Fix `mul_neg_sub` returning
+  the wrong sign of `0.0` on `aarch64` targets
+
+* [#425](https://github.com/Lokathor/wide/pull/425): Fix
+  `f32xN::round_ties_even` returning the wrong sign of `0.0` on `sse2`-only
+  targets
+
+* [#425](https://github.com/Lokathor/wide/pull/425): Fix `ceil` returning the
+  wrong sign of `0.0` on the non-SIMD fallback path
+
 ## 1.8.0
 
 * [#374](https://github.com/Lokathor/wide/pull/374): Bump the
