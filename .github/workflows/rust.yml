@@ -59,7 +59,14 @@ jobs:
         CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime run --dir .
         CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS: "-C target-feature=+simd128"
       run: cargo test --target ${{ matrix.rust.target }} --all-features
-    
+
+    - name: Test with wasm relaxed-simd
+      if: matrix.rust.target == 'wasm32-wasip1'
+      env:
+        CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime run --dir .
+        CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS: "-C target-feature=+simd128,+relaxed-simd"
+      run: cargo test --target ${{ matrix.rust.target }} --all-features
+
     - name: Test the crate with SSE4.1 (the "native" of CI will be above this)
       if: matrix.rust.os == 'ubuntu-latest' && matrix.rust.target == 'x86_64-unknown-linux-gnu'
       run: RUSTFLAGS="-Ctarget-feature=+sse4.1" cargo test --target ${{ matrix.rust.target }} --all-features
@@ -138,6 +145,8 @@ jobs:
       run: cargo check --target wasm64-unknown-unknown -Z build-std=core,alloc --no-default-features
     - name: Check wasm64 with simd128 + nightly_wasm64
       run: RUSTFLAGS="-Ctarget-feature=+simd128" cargo check --target wasm64-unknown-unknown -Z build-std=core,alloc --no-default-features --features nightly_wasm64
+    - name: Check wasm64 with simd128 + relaxed-simd + nightly_wasm64
+      run: RUSTFLAGS="-Ctarget-feature=+simd128,+relaxed-simd" cargo check --target wasm64-unknown-unknown -Z build-std=core,alloc --no-default-features --features nightly_wasm64
 
   avx512_emulated_test:
     runs-on: ${{ matrix.rust.os }}

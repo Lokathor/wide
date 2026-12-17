@@ -98,6 +98,9 @@ impl u32x8 {
             _mm256_movemask_ps(cast(self.0)) as u32
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             u16x8::neon_bitmask(u32x4::neon_top_halves(self.0.lo.0, self.0.hi.0))
+          } else if #[cfg(target_feature="simd128")] {
+            // narrowing keeps the sign of each lane
+            i16x8_bitmask(i16x8_narrow_i32x4(self.0.lo.0, self.0.hi.0)) as u32
           } else {
             self.0.lo.to_bitmask() | (self.0.hi.to_bitmask() << 4)
           }

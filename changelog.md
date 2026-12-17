@@ -13,11 +13,19 @@
 * [#418](https://github.com/Lokathor/wide/pull/418): Speed up `to_bitmask` on
   `aarch64` NEON for the wider integer and float types
 
+* [#419](https://github.com/Lokathor/wide/pull/419): Speed up `to_bitmask` on
+  `simd128` for `u16x16`, `u16x32`, `u32x8`, `u32x16`, `u64x4`, `u64x8` and the
+  float types built on them
+
 * [#420](https://github.com/Lokathor/wide/pull/420): Speed up `reduce_add` on
   `simd128` for 8-bit and 16-bit integer vectors
 * [#422](https://github.com/Lokathor/wide/pull/422): Speed up `round` for
   `f32x*` and `f64x*` on `sse4.1`, `avx2`, `avx512f` and `simd128`, and for
   `f64x*` on targets without a SIMD path
+
+* [#423](https://github.com/Lokathor/wide/pull/423): Use the `relaxed-simd`
+  fused multiply-add instructions on `wasm` for `mul_add`, `mul_sub`,
+  `mul_neg_add` and `mul_neg_sub` of `f32x*` and `f64x*`
 
 ### Fixed
 

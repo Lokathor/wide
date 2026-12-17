@@ -116,6 +116,9 @@ impl u64x4 {
             _mm256_movemask_pd(cast(self.0)) as u32
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             u32x4::neon_bitmask(u64x2::neon_top_halves(self.0.lo.0, self.0.hi.0))
+          } else if #[cfg(target_feature="simd128")] {
+            // narrowing 32-bit halves keeps the sign of the top one in each lane
+            i32x4_bitmask(i16x8_narrow_i32x4(self.0.lo.0, self.0.hi.0)) as u32
           } else {
             self.0.lo.to_bitmask() | (self.0.hi.to_bitmask() << 2)
           }

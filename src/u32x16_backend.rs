@@ -146,6 +146,13 @@ impl u32x16 {
               u32x4::neon_top_halves(lo.lo.0, lo.hi.0),
               u32x4::neon_top_halves(hi.lo.0, hi.hi.0),
             )]) as u32
+          } else if #[cfg(target_feature="simd128")] {
+            // narrowing 16-bit halves keeps the sign of the top one in each
+            // lane, and narrowing again keeps the sign of the pair
+            let (lo, hi) = (self.0.lo.0, self.0.hi.0);
+            let lo = i8x16_narrow_i16x8(lo.lo.0, lo.hi.0);
+            let hi = i8x16_narrow_i16x8(hi.lo.0, hi.hi.0);
+            i8x16_bitmask(i8x16_narrow_i16x8(lo, hi)) as u32
           } else {
             f32x16::to_bitmask(cast(self))
           }
