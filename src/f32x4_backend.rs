@@ -1030,8 +1030,9 @@ impl f32x4 {
             let mi: __m128i = _mm_cvtps_epi32(self.0);
             let f: f32x4 = f32x4(_mm_cvtepi32_ps(mi));
             let i: i32x4 = cast(mi);
-            let mask: f32x4 = cast(i.simd_eq(i32x4::from(0x80000000_u32 as i32)));
-            mask.select(self, f)
+            let take_self = cast::<_, f32x4>(i.simd_eq(i32x4::from(0x80000000_u32 as i32)))
+              | const { Self::splat(-0.0) };
+            take_self.bitselect(self, f)
           } else if #[cfg(target_feature="simd128")] {
             Self(f32x4_nearest(self.0))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
