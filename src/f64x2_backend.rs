@@ -753,12 +753,14 @@ impl f64x2 {
             let base: [f64; 2] = cast(self);
             cast(base.map(|val| val.ceil()))
           } else {
-            let base: [f64; 2] = cast(self);
-            let rounded: [f64; 2] = cast(self.round());
-            cast([
-              if base[0] > rounded[0] { rounded[0] + 1.0 } else { rounded[0] },
-              if base[1] > rounded[1] { rounded[1] + 1.0 } else { rounded[1] },
-            ])
+            let self_trunc = self.trunc();
+            let lt_self = self_trunc.simd_lt(self).to_bits().cast_signed();
+            // This is a faster way to compute `lt_self.select(0.0, -1.0)`
+            let offset = Self::from_array([
+              lt_self.to_array()[0] as f64,
+              lt_self.to_array()[1] as f64,
+            ]);
+            self_trunc - offset
           }
         }
     }

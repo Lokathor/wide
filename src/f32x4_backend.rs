@@ -896,14 +896,16 @@ impl f32x4 {
             let base: [f32; 4] = cast(self);
             cast(base.map(|val| val.ceil()))
           } else {
-            let base: [f32; 4] = cast(self);
-            let rounded: [f32; 4] = cast(self.round());
-            cast([
-              if base[0] > rounded[0] { rounded[0] + 1.0 } else { rounded[0] },
-              if base[1] > rounded[1] { rounded[1] + 1.0 } else { rounded[1] },
-              if base[2] > rounded[2] { rounded[2] + 1.0 } else { rounded[2] },
-              if base[3] > rounded[3] { rounded[3] + 1.0 } else { rounded[3] },
-            ])
+            let self_trunc = self.trunc();
+            let lt_self = self_trunc.simd_lt(self).to_bits().cast_signed();
+            // This is a faster way to compute `lt_self.select(0.0, -1.0)`
+            let offset = Self::from_array([
+              lt_self.to_array()[0] as f32,
+              lt_self.to_array()[1] as f32,
+              lt_self.to_array()[2] as f32,
+              lt_self.to_array()[3] as f32,
+            ]);
+            self_trunc - offset
           }
         }
     }
