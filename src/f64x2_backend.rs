@@ -600,7 +600,8 @@ impl f64x2 {
               f64x2_ne(self.0, self.0), // NaN check
             ))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            Self(vmaxnmq_f64(self.0, rhs.0))
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            Self(vmaxnmq_f64(self.turn_nans_quiet().0, rhs.turn_nans_quiet().0))
           } else {
             Self::from_array([
               self.0.arr[0].max(rhs.0.arr[0]),
@@ -649,7 +650,8 @@ impl f64x2 {
               f64x2_ne(self.0, self.0), // NaN check
             ))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            Self(vminnmq_f64(self.0, rhs.0))
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            Self(vminnmq_f64(self.turn_nans_quiet().0, rhs.turn_nans_quiet().0))
           } else {
             Self::from_array([
               self.0.arr[0].min(rhs.0.arr[0]),
@@ -719,7 +721,8 @@ impl f64x2 {
     pub(crate) fn reduce_max_backend(self) -> f64 {
         pick! {
           if #[cfg(all(target_arch = "aarch64", target_feature = "neon"))] {
-            vmaxnmvq_f64(self.0)
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            vmaxnmvq_f64(self.turn_nans_quiet().0)
           } else {
             let self_array = self.to_array();
             self_array[0].max(self_array[1])
@@ -743,7 +746,8 @@ impl f64x2 {
     pub(crate) fn reduce_min_backend(self) -> f64 {
         pick! {
           if #[cfg(all(target_arch = "aarch64", target_feature = "neon"))] {
-            vminnmvq_f64(self.0)
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            vminnmvq_f64(self.turn_nans_quiet().0)
           } else {
             let self_array = self.to_array();
             self_array[0].min(self_array[1])
@@ -2055,6 +2059,15 @@ impl f64x2 {
 safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl f64x2 {
+    /// If `self` is a signaling NaN, set the quiet bit to `1` to turn it into a
+    /// quiet NaN. If `self` is not NaN, this does nothing.
+    #[cfg(target_arch = "aarch64")]
+    #[inline]
+    fn turn_nans_quiet(self) -> Self {
+      const QUIET_BIT_MASK: u64x2 = u64x2::splat(1 << 51);
+      self | Self(vreinterpretq_f64_u64(vbicq_u64(QUIET_BIT_MASK.0, vceqq_f64(self.0, self.0))))
+    }
+
     #[inline]
     fn vm_pow2n(self) -> Self {
         const_f64_as_f64x2!(pow2_52, 4503599627370496.0);

@@ -675,7 +675,8 @@ impl f32x4 {
               f32x4_ne(self.0, self.0), // NaN check
             ))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            Self(vmaxnmq_f32(self.0, rhs.0))
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            Self(vmaxnmq_f32(self.turn_nans_quiet().0, rhs.turn_nans_quiet().0))
           } else {
             Self::from_array([
               self.0.arr[0].max(rhs.0.arr[0]),
@@ -728,7 +729,8 @@ impl f32x4 {
               f32x4_ne(self.0, self.0), // NaN check
             ))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            Self(vminnmq_f32(self.0, rhs.0))
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            Self(vminnmq_f32(self.turn_nans_quiet().0, rhs.turn_nans_quiet().0))
           } else {
             Self::from_array([
               self.0.arr[0].min(rhs.0.arr[0]),
@@ -802,7 +804,8 @@ impl f32x4 {
     pub(crate) fn reduce_max_backend(self) -> f32 {
         pick! {
           if #[cfg(all(target_arch = "aarch64", target_feature = "neon"))] {
-            vmaxnmvq_f32(self.0)
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            vmaxnmvq_f32(self.turn_nans_quiet().0)
           } else if #[cfg(any(target_feature = "sse2", target_feature = "simd128"))] {
             let reduce_2 = self.max(self.shuffle_consts::<2, 3, 0, 1>());
             let reduce_1 = reduce_2.max(reduce_2.shuffle_consts::<1, 0, 1, 0>());
@@ -834,7 +837,8 @@ impl f32x4 {
     pub(crate) fn reduce_min_backend(self) -> f32 {
         pick! {
           if #[cfg(all(target_arch = "aarch64", target_feature = "neon"))] {
-            vminnmvq_f32(self.0)
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            vminnmvq_f32(self.turn_nans_quiet().0)
           } else if #[cfg(any(target_feature = "sse2", target_feature = "simd128"))] {
             let reduce_2 = self.min(self.shuffle_consts::<2, 3, 0, 1>());
             let reduce_1 = reduce_2.min(reduce_2.shuffle_consts::<1, 0, 1, 0>());
@@ -2016,6 +2020,15 @@ impl f32x4 {
 safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl f32x4 {
+    /// If `self` is a signaling NaN, set the quiet bit to `1` to turn it into a
+    /// quiet NaN. If `self` is not NaN, this does nothing.
+    #[cfg(target_arch = "aarch64")]
+    #[inline]
+    fn turn_nans_quiet(self) -> Self {
+      const QUIET_BIT_MASK: u32x4 = u32x4::splat(1 << 22);
+      self | Self(vreinterpretq_f32_u32(vbicq_u32(QUIET_BIT_MASK.0, vceqq_f32(self.0, self.0))))
+    }
+
     #[inline]
     fn vm_pow2n(self) -> Self {
         const_f32_as_f32x4!(pow2_23, 8388608.0);
