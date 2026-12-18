@@ -98,9 +98,7 @@ fn test_ceil() {
             let expected = Simd::from_array(value.map(T::ceil));
             let actual = Simd::from_array(value).ceil();
 
-            // TODO(bug): `f64x2::ceil` returns `0.0` instead of `-0.0` for
-            // inputs in the range `-1.0..0.0` when `std` is disabled.
-            assert_float_eq!(actual, expected, 0.0 = -0.0, dbg!(value));
+            assert_float_eq!(actual, expected, dbg!(value));
         }
     });
 }
@@ -124,21 +122,25 @@ fn test_fast_max() {
 #[test]
 fn test_max() {
     for_simd_types!(|T: Float, N| {
+        // Rust's `min` and `max` functions behaved incorrectly on `aarch64`
+        // until version `1.96.0`. See:
+        // Issue: https://github.com/rust-lang/rust/issues/149537
+        // PR: https://github.com/rust-lang/rust/pull/153343
+        let correct_max = |a: T, b: T| {
+            if a.is_nan() {
+                b
+            } else if b.is_nan() {
+                a
+            } else {
+                a.max(b)
+            }
+        };
+
         for [value, other] in fuzz_iter::<[[T; N]; 2]>() {
-            let expected = Simd::from_array(std::array::from_fn(|i| value[i].max(other[i])));
+            let expected =
+                Simd::from_array(std::array::from_fn(|i| correct_max(value[i], other[i])));
             let actual = Simd::from_array(value).max(Simd::from_array(other));
 
-            // TODO(bug): On NEON, `min` and `max` handle NaNs incorrectly
-            #[cfg(target_arch = "aarch64")]
-            assert!(
-                (actual.simd_eq(expected)
-                    | (actual.is_nan()
-                        & (Simd::from_array(value).is_nan() | Simd::from_array(other).is_nan())))
-                .all(),
-                dbg!(actual, expected, value, other)
-            );
-
-            #[cfg(not(target_arch = "aarch64"))]
             assert_float_eq!(actual, expected, 0.0 = -0.0, dbg!(value, other));
         }
     });
@@ -163,21 +165,25 @@ fn test_fast_min() {
 #[test]
 fn test_min() {
     for_simd_types!(|T: Float, N| {
+        // Rust's `min` and `max` functions behaved incorrectly on `aarch64`
+        // until version `1.96.0`. See:
+        // Issue: https://github.com/rust-lang/rust/issues/149537
+        // PR: https://github.com/rust-lang/rust/pull/153343
+        let correct_min = |a: T, b: T| {
+            if a.is_nan() {
+                b
+            } else if b.is_nan() {
+                a
+            } else {
+                a.min(b)
+            }
+        };
+
         for [value, other] in fuzz_iter::<[[T; N]; 2]>() {
-            let expected = Simd::from_array(std::array::from_fn(|i| value[i].min(other[i])));
+            let expected =
+                Simd::from_array(std::array::from_fn(|i| correct_min(value[i], other[i])));
             let actual = Simd::from_array(value).min(Simd::from_array(other));
 
-            // TODO(bug): On NEON, `min` and `max` handle NaNs incorrectly
-            #[cfg(target_arch = "aarch64")]
-            assert!(
-                (actual.simd_eq(expected)
-                    | (actual.is_nan()
-                        & (Simd::from_array(value).is_nan() | Simd::from_array(other).is_nan())))
-                .all(),
-                dbg!(actual, expected, value, other)
-            );
-
-            #[cfg(not(target_arch = "aarch64"))]
             assert_float_eq!(actual, expected, 0.0 = -0.0, dbg!(value, other));
         }
     });
@@ -237,21 +243,24 @@ fn test_fast_clamp() {
 #[test]
 fn test_reduce_max() {
     for_simd_types!(|T: Float, N| {
+        // Rust's `min` and `max` functions behaved incorrectly on `aarch64`
+        // until version `1.96.0`. See:
+        // Issue: https://github.com/rust-lang/rust/issues/149537
+        // PR: https://github.com/rust-lang/rust/pull/153343
+        let correct_max = |a: T, b: T| {
+            if a.is_nan() {
+                b
+            } else if b.is_nan() {
+                a
+            } else {
+                a.max(b)
+            }
+        };
+
         for value in fuzz_iter::<[T; N]>() {
             let actual = Simd::from_array(value).reduce_max();
-            let expected = value.into_iter().reduce(T::max).unwrap();
+            let expected = value.into_iter().reduce(correct_max).unwrap();
 
-            // TODO(bug): On NEON, `reduce_max` and `reduce_min` handle NaNs
-            // incorrectly
-            #[cfg(target_arch = "aarch64")]
-            assert!(
-                actual == expected
-                    || value.into_iter().any(T::is_nan)
-                        && (value.contains(&actual) || actual.is_nan()),
-                dbg!(actual, expected, value)
-            );
-
-            #[cfg(not(target_arch = "aarch64"))]
             assert_float_eq!(actual, expected, 0.0 = -0.0, dbg!(value));
         }
     });
@@ -277,21 +286,24 @@ fn test_fast_reduce_max() {
 #[test]
 fn test_reduce_min() {
     for_simd_types!(|T: Float, N| {
+        // Rust's `min` and `max` functions behaved incorrectly on `aarch64`
+        // until version `1.96.0`. See:
+        // Issue: https://github.com/rust-lang/rust/issues/149537
+        // PR: https://github.com/rust-lang/rust/pull/153343
+        let correct_min = |a: T, b: T| {
+            if a.is_nan() {
+                b
+            } else if b.is_nan() {
+                a
+            } else {
+                a.min(b)
+            }
+        };
+
         for value in fuzz_iter::<[T; N]>() {
             let actual = Simd::from_array(value).reduce_min();
-            let expected = value.into_iter().reduce(T::min).unwrap();
+            let expected = value.into_iter().reduce(correct_min).unwrap();
 
-            // TODO(bug): On NEON, `reduce_max` and `reduce_min` handle NaNs
-            // incorrectly
-            #[cfg(target_arch = "aarch64")]
-            assert!(
-                actual == expected
-                    || value.into_iter().any(T::is_nan)
-                        && (value.contains(&actual) || actual.is_nan()),
-                dbg!(actual, expected, value)
-            );
-
-            #[cfg(not(target_arch = "aarch64"))]
             assert_float_eq!(actual, expected, 0.0 = -0.0, dbg!(value));
         }
     });
@@ -429,9 +441,7 @@ fn test_round_ties_even() {
             let expected = Simd::from_array(value.map(T::round_ties_even));
             let actual = Simd::from_array(value).round_ties_even();
 
-            // TODO(bug): `round_ties_even` sometimes returns the wrong zero
-            // sign on x86
-            assert_float_eq!(actual, expected, 0.0 = -0.0, dbg!(value));
+            assert_float_eq!(actual, expected, dbg!(value));
         }
     });
 }
@@ -604,24 +614,6 @@ fn test_mul_sub() {
 fn test_mul_neg_sub() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[Simd; 3]>() {
-            // TODO(bug): On NEON, `mul_neg_sub` computes `-self.mul_add(a, b)`
-            // rather than `self.mul_add(-a, -b)`, in order to save a negate
-            // operation. This works almost perfectly, but sometimes returns the
-            // wrong sign of `0.0`, which is technically incorrect.
-            //
-            // To fix this, another negate operation must be added, which may or
-            // may not be worth it. It would be best to benchmark `mul_neg_sub`
-            // in order to understand if the performance regression is
-            // noticable.
-            #[cfg(target_arch = "aarch64")]
-            assert_float_eq!(
-                value.mul_neg_sub(a, b),
-                value.mul_add(-a, -b),
-                0.0 = -0.0,
-                dbg!(value, a, b)
-            );
-
-            #[cfg(not(target_arch = "aarch64"))]
             assert_float_eq!(
                 value.mul_neg_sub(a, b),
                 value.mul_add(-a, -b),

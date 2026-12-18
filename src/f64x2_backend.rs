@@ -536,7 +536,8 @@ impl f64x2 {
               f64x2_ne(self.0, self.0), // NaN check
             ))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            Self(vmaxnmq_f64(self.0, rhs.0))
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            Self(vmaxnmq_f64(self.turn_nans_quiet().0, rhs.turn_nans_quiet().0))
           } else {
             Self::from_array([
               self.0.arr[0].max(rhs.0.arr[0]),
@@ -585,7 +586,8 @@ impl f64x2 {
               f64x2_ne(self.0, self.0), // NaN check
             ))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            Self(vminnmq_f64(self.0, rhs.0))
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            Self(vminnmq_f64(self.turn_nans_quiet().0, rhs.turn_nans_quiet().0))
           } else {
             Self::from_array([
               self.0.arr[0].min(rhs.0.arr[0]),
@@ -655,7 +657,8 @@ impl f64x2 {
     pub(crate) fn reduce_max_backend(self) -> f64 {
         pick! {
           if #[cfg(all(target_arch = "aarch64", target_feature = "neon"))] {
-            vmaxnmvq_f64(self.0)
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            vmaxnmvq_f64(self.turn_nans_quiet().0)
           } else {
             let self_array = self.to_array();
             self_array[0].max(self_array[1])
@@ -679,7 +682,8 @@ impl f64x2 {
     pub(crate) fn reduce_min_backend(self) -> f64 {
         pick! {
           if #[cfg(all(target_arch = "aarch64", target_feature = "neon"))] {
-            vminnmvq_f64(self.0)
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            vminnmvq_f64(self.turn_nans_quiet().0)
           } else {
             let self_array = self.to_array();
             self_array[0].min(self_array[1])
@@ -749,12 +753,14 @@ impl f64x2 {
             let base: [f64; 2] = cast(self);
             cast(base.map(|val| val.ceil()))
           } else {
-            let base: [f64; 2] = cast(self);
-            let rounded: [f64; 2] = cast(self.round());
-            cast([
-              if base[0] > rounded[0] { rounded[0] + 1.0 } else { rounded[0] },
-              if base[1] > rounded[1] { rounded[1] + 1.0 } else { rounded[1] },
-            ])
+            let self_trunc = self.trunc();
+            let lt_self = self_trunc.simd_lt(self).to_bits().cast_signed();
+            // This is a faster way to compute `lt_self.select(0.0, -1.0)`
+            let offset = Self::from_array([
+              lt_self.to_array()[0] as f64,
+              lt_self.to_array()[1] as f64,
+            ]);
+            self_trunc - offset
           }
         }
     }
@@ -943,7 +949,7 @@ impl f64x2 {
             if #[cfg(all(target_feature="fma"))] {
               Self(_mm_fnmsub_pd(self.0, a.0, b.0))
             } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
-              Self(vnegq_f64(vfmaq_f64(b.0, self.0, a.0)))
+              Self(vfmsq_f64(vnegq_f64(b.0), self.0, a.0))
             } else if #[cfg(target_feature="relaxed-simd")] {
               Self(f64x2_relaxed_nmadd(self.0, a.0, f64x2_neg(b.0)))
             } else {
@@ -1939,6 +1945,25 @@ impl f64x2 {
 safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl f64x2 {
+    /// If `self` is a signaling NaN, set the quiet bit to `1` to turn it into a
+    /// quiet NaN. If `self` is not NaN, this does nothing.
+    #[cfg(target_arch = "aarch64")]
+    #[inline]
+    fn turn_nans_quiet(self) -> Self {
+      let mut result = self.0;
+      let neg_zero = const { Self::splat(-0.0) }.0;
+      // SAFETY: TODO(PR)
+      unsafe {
+        core::arch::asm!(
+          "fadd {result:v}.2d, {result:v}.2d, {neg_zero:v}.2d",
+          result = inout(vreg) result,
+          neg_zero = in(vreg) neg_zero,
+          options(nomem, nostack),
+        );
+      }
+      Self(result)
+    }
+
     #[inline]
     fn vm_pow2n(self) -> Self {
         const_f64_as_f64x2!(pow2_52, 4503599627370496.0);
