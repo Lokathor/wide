@@ -122,8 +122,23 @@ fn test_fast_max() {
 #[test]
 fn test_max() {
     for_simd_types!(|T: Float, N| {
+        // Rust's `min` and `max` functions behaved incorrectly on `aarch64`
+        // until version `1.96.0`. See:
+        // Issue: https://github.com/rust-lang/rust/issues/149537
+        // PR: https://github.com/rust-lang/rust/pull/153343
+        let correct_max = |a: T, b: T| {
+            if a.is_nan() {
+                b
+            } else if b.is_nan() {
+                a
+            } else {
+                a.max(b)
+            }
+        };
+
         for [value, other] in fuzz_iter::<[[T; N]; 2]>() {
-            let expected = Simd::from_array(std::array::from_fn(|i| value[i].max(other[i])));
+            let expected =
+                Simd::from_array(std::array::from_fn(|i| correct_max(value[i], other[i])));
             let actual = Simd::from_array(value).max(Simd::from_array(other));
 
             assert_float_eq!(actual, expected, 0.0 = -0.0, dbg!(value, other));
@@ -150,8 +165,23 @@ fn test_fast_min() {
 #[test]
 fn test_min() {
     for_simd_types!(|T: Float, N| {
+        // Rust's `min` and `max` functions behaved incorrectly on `aarch64`
+        // until version `1.96.0`. See:
+        // Issue: https://github.com/rust-lang/rust/issues/149537
+        // PR: https://github.com/rust-lang/rust/pull/153343
+        let correct_min = |a: T, b: T| {
+            if a.is_nan() {
+                b
+            } else if b.is_nan() {
+                a
+            } else {
+                a.min(b)
+            }
+        };
+
         for [value, other] in fuzz_iter::<[[T; N]; 2]>() {
-            let expected = Simd::from_array(std::array::from_fn(|i| value[i].min(other[i])));
+            let expected =
+                Simd::from_array(std::array::from_fn(|i| correct_min(value[i], other[i])));
             let actual = Simd::from_array(value).min(Simd::from_array(other));
 
             assert_float_eq!(actual, expected, 0.0 = -0.0, dbg!(value, other));
@@ -213,9 +243,23 @@ fn test_fast_clamp() {
 #[test]
 fn test_reduce_max() {
     for_simd_types!(|T: Float, N| {
+        // Rust's `min` and `max` functions behaved incorrectly on `aarch64`
+        // until version `1.96.0`. See:
+        // Issue: https://github.com/rust-lang/rust/issues/149537
+        // PR: https://github.com/rust-lang/rust/pull/153343
+        let correct_max = |a: T, b: T| {
+            if a.is_nan() {
+                b
+            } else if b.is_nan() {
+                a
+            } else {
+                a.max(b)
+            }
+        };
+
         for value in fuzz_iter::<[T; N]>() {
             let actual = Simd::from_array(value).reduce_max();
-            let expected = value.into_iter().reduce(T::max).unwrap();
+            let expected = value.into_iter().reduce(correct_max).unwrap();
 
             assert_float_eq!(actual, expected, 0.0 = -0.0, dbg!(value));
         }
@@ -242,9 +286,23 @@ fn test_fast_reduce_max() {
 #[test]
 fn test_reduce_min() {
     for_simd_types!(|T: Float, N| {
+        // Rust's `min` and `max` functions behaved incorrectly on `aarch64`
+        // until version `1.96.0`. See:
+        // Issue: https://github.com/rust-lang/rust/issues/149537
+        // PR: https://github.com/rust-lang/rust/pull/153343
+        let correct_min = |a: T, b: T| {
+            if a.is_nan() {
+                b
+            } else if b.is_nan() {
+                a
+            } else {
+                a.min(b)
+            }
+        };
+
         for value in fuzz_iter::<[T; N]>() {
             let actual = Simd::from_array(value).reduce_min();
-            let expected = value.into_iter().reduce(T::min).unwrap();
+            let expected = value.into_iter().reduce(correct_min).unwrap();
 
             assert_float_eq!(actual, expected, 0.0 = -0.0, dbg!(value));
         }
