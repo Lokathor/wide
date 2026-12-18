@@ -1911,8 +1911,18 @@ impl f32x4 {
     #[cfg(target_arch = "aarch64")]
     #[inline]
     fn turn_nans_quiet(self) -> Self {
-      const QUIET_BIT_MASK: u32x4 = u32x4::splat(1 << 22);
-      self | Self(vreinterpretq_f32_u32(vbicq_u32(QUIET_BIT_MASK.0, vceqq_f32(self.0, self.0))))
+      let mut result = self.0;
+      let neg_zero = const { Self::splat(-0.0) }.0;
+      // SAFETY: TODO(PR)
+      unsafe {
+        core::arch::asm!(
+          "fadd {result:v}.4s, {result:v}.4s, {neg_zero:v}.4s",
+          result = inout(vreg) result,
+          neg_zero = in(vreg) neg_zero,
+          options(nomem, nostack),
+        );
+      }
+      Self(result)
     }
 
     #[inline]

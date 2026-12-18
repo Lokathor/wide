@@ -1950,8 +1950,18 @@ impl f64x2 {
     #[cfg(target_arch = "aarch64")]
     #[inline]
     fn turn_nans_quiet(self) -> Self {
-      const QUIET_BIT_MASK: u64x2 = u64x2::splat(1 << 51);
-      self | Self(vreinterpretq_f64_u64(vbicq_u64(QUIET_BIT_MASK.0, vceqq_f64(self.0, self.0))))
+      let mut result = self.0;
+      let neg_zero = const { Self::splat(-0.0) }.0;
+      // SAFETY: TODO(PR)
+      unsafe {
+        core::arch::asm!(
+          "fadd {result:v}.2d, {result:v}.2d, {neg_zero:v}.2d",
+          result = inout(vreg) result,
+          neg_zero = in(vreg) neg_zero,
+          options(nomem, nostack),
+        );
+      }
+      Self(result)
     }
 
     #[inline]
