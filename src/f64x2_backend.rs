@@ -2066,8 +2066,24 @@ impl f64x2 {
     #[cfg(target_arch = "aarch64")]
     #[inline]
     fn turn_nans_quiet(self) -> Self {
-      const QUIET_BIT_MASK: u64x2 = u64x2::splat(1 << 51);
-      self | Self(vreinterpretq_f64_u64(vbicq_u64(QUIET_BIT_MASK.0, vceqq_f64(self.0, self.0))))
+      // Use inline assembly because both `self - 0.0` and `vsubq_f64` are
+      // not guaranteed to return QNaNs rather than SNaNs. See:
+      // https://doc.rust-lang.org/std/primitive.f32.html#nan-bit-patterns
+      // https://doc.rust-lang.org/core/arch/index.html#differences-from-pure-hardware-behavior
+
+      let mut result = self.0;
+      let zero = Self::ZERO.0;
+      // SAFETY: The full explanation would be too long, so see:
+      // https://doc.rust-lang.org/stable/reference/inline-assembly.html#rules-for-inline-assembly
+      unsafe {
+        core::arch::asm!(
+          "fsub {result:v}.2d, {result:v}.2d, {zero:v}.2d",
+          result = inout(vreg) result,
+          zero = in(vreg) zero,
+          options(pure, nomem, nostack),
+        );
+      }
+      Self(result)
     }
 
     #[inline]
