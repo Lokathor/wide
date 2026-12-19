@@ -546,6 +546,19 @@ fn test_fract() {
 // not have any target-specific code.
 #[cfg(not(target_family = "wasm"))]
 #[test]
+fn test_mul_add_precise() {
+    for_simd_types!(|T: Float, N| {
+        for [value, a, b] in fuzz_iter::<[[T; N]; 3]>() {
+            let expected = Simd::from_array(std::array::from_fn(|i| value[i].mul_add(a[i], b[i])));
+            let actual =
+                Simd::from_array(value).mul_add_precise(Simd::from_array(a), Simd::from_array(b));
+
+            assert_float_eq!(actual, expected, dbg!(value, a, b));
+        }
+    });
+}
+
+#[test]
 fn test_mul_add() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[[T; N]; 3]>() {
@@ -585,6 +598,18 @@ fn test_mul_add() {
 }
 
 #[test]
+fn test_mul_neg_add_precise() {
+    for_simd_types!(|T: Float, N| {
+        for [value, a, b] in fuzz_iter::<[Simd; 3]>() {
+            let expected = value.mul_add_precise(-a, b);
+            let actual = value.mul_neg_add_precise(a, b);
+
+            assert_float_eq!(actual, expected, dbg!(value, a, b));
+        }
+    });
+}
+
+#[test]
 fn test_mul_neg_add() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[Simd; 3]>() {
@@ -598,10 +623,34 @@ fn test_mul_neg_add() {
 }
 
 #[test]
+fn test_mul_sub_precise() {
+    for_simd_types!(|T: Float, N| {
+        for [value, a, b] in fuzz_iter::<[Simd; 3]>() {
+            let expected = value.mul_add_precise(a, -b);
+            let actual = value.mul_sub_precise(a, b);
+
+            assert_float_eq!(actual, expected, dbg!(value, a, b));
+        }
+    });
+}
+
+#[test]
 fn test_mul_sub() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[Simd; 3]>() {
             assert_float_eq!(value.mul_sub(a, b), value.mul_add(a, -b), dbg!(value, a, b));
+        }
+    });
+}
+
+#[test]
+fn test_mul_neg_sub_precise() {
+    for_simd_types!(|T: Float, N| {
+        for [value, a, b] in fuzz_iter::<[Simd; 3]>() {
+            let expected = value.mul_add_precise(-a, -b);
+            let actual = value.mul_neg_sub_precise(a, b);
+
+            assert_float_eq!(actual, expected, dbg!(value, a, b));
         }
     });
 }

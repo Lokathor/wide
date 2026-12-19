@@ -75,3 +75,103 @@ macro_rules! n_where_f64_is_supported {
 }
 n_where_f64_is_supported!(f32x4, f64x4);
 n_where_f64_is_supported!(f32x8, f64x8);
+
+#[cfg(test)]
+mod tests {
+    use crate::{f32x4, f32x8, f64x4, f64x8, i32x4, i32x8, i64x4, i64x8};
+
+    /// Tests internal `f32`<->`f64` and `i32`<->`i64` conversion helpers used
+    /// to implement `software_mul_add`.
+    ///
+    /// If these functions become public later, this test can be removed.
+    #[test]
+    fn test_conversion_helpers() {
+        // Cannot use `fuzz_iter` because that is defined in the integration
+        // tests directory, and this must be a unit test because the functions
+        // are internal.
+
+        for x in (0..100usize).map(|i| {
+            f32x4::from_array(core::array::from_fn(|lane| {
+                i.wrapping_mul(9).wrapping_add(lane) as f32 * 1.56
+            }))
+        }) {
+            assert_eq!(
+                x.to_f64(),
+                f64x4::from_array(x.to_array().map(|x| x as f64))
+            );
+        }
+        for x in (0..100usize).map(|i| {
+            f64x4::from_array(core::array::from_fn(|lane| {
+                i.wrapping_mul(9).wrapping_add(lane) as f64 * 1.56
+            }))
+        }) {
+            assert_eq!(
+                x.to_f32(),
+                f32x4::from_array(x.to_array().map(|x| x as f32))
+            );
+        }
+
+        for x in (0..100usize).map(|i| {
+            f32x8::from_array(core::array::from_fn(|lane| {
+                i.wrapping_mul(9).wrapping_add(lane) as f32 * 1.56
+            }))
+        }) {
+            assert_eq!(
+                x.to_f64(),
+                f64x8::from_array(x.to_array().map(|x| x as f64))
+            );
+        }
+        for x in (0..100usize).map(|i| {
+            f64x8::from_array(core::array::from_fn(|lane| {
+                i.wrapping_mul(9).wrapping_add(lane) as f64 * 1.56
+            }))
+        }) {
+            assert_eq!(
+                x.to_f32(),
+                f32x8::from_array(x.to_array().map(|x| x as f32))
+            );
+        }
+
+        for x in (0..100usize).map(|i| {
+            i32x4::from_array(core::array::from_fn(|lane| {
+                i.wrapping_mul(9).wrapping_add(lane) as i32
+            }))
+        }) {
+            assert_eq!(
+                x.to_i64(),
+                i64x4::from_array(x.to_array().map(|x| x as i64))
+            );
+        }
+        for x in (0..100usize).map(|i| {
+            i64x4::from_array(core::array::from_fn(|lane| {
+                i.wrapping_mul(9).wrapping_add(lane) as i64
+            }))
+        }) {
+            assert_eq!(
+                x.to_i32(),
+                i32x4::from_array(x.to_array().map(|x| x as i32))
+            );
+        }
+
+        for x in (0..100usize).map(|i| {
+            i32x8::from_array(core::array::from_fn(|lane| {
+                i.wrapping_mul(9).wrapping_add(lane) as i32
+            }))
+        }) {
+            assert_eq!(
+                x.to_i64(),
+                i64x8::from_array(x.to_array().map(|x| x as i64))
+            );
+        }
+        for x in (0..100usize).map(|i| {
+            i64x8::from_array(core::array::from_fn(|lane| {
+                i.wrapping_mul(9).wrapping_add(lane) as i64
+            }))
+        }) {
+            assert_eq!(
+                x.to_i32(),
+                i32x8::from_array(x.to_array().map(|x| x as i32))
+            );
+        }
+    }
+}
