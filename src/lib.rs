@@ -221,9 +221,11 @@ mod simd_inconsistent;
 // `simd_inconsistent.rs` and have them call internal backend functions defined
 // in these modules.
 
+mod f32_backend;
 mod f32x16_backend;
 mod f32x4_backend;
 mod f32x8_backend;
+mod f64_backend;
 mod f64x2_backend;
 mod f64x4_backend;
 mod f64x8_backend;

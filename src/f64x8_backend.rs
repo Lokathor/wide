@@ -738,6 +738,22 @@ impl f64x8 {
     }
 
     #[inline]
+    pub(crate) fn mul_add_precise_backend(self, a: Self, b: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
+            Self(_mm512_fmadd_pd(self.0, a.0, b.0))
+          } else if #[cfg(target_feature = "avx512f")] {
+            Self::software_mul_add(self, a, b)
+          } else {
+            Self(Inner {
+              lo: self.0.lo.mul_add_precise(a.0.lo, b.0.lo),
+              hi: self.0.hi.mul_add_precise(a.0.hi, b.0.hi),
+            })
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn mul_add_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
@@ -749,6 +765,22 @@ impl f64x8 {
             Self(Inner {
               lo: self.0.lo.mul_add(a.0.lo, b.0.lo),
               hi: self.0.hi.mul_add(a.0.hi, b.0.hi),
+            })
+          }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn mul_sub_precise_backend(self, a: Self, b: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
+            Self(_mm512_fmsub_pd(self.0, a.0, b.0))
+          } else if #[cfg(target_feature = "avx512f")] {
+            Self::software_mul_add(self, a, -b)
+          } else {
+            Self(Inner {
+              lo: self.0.lo.mul_sub_precise(a.0.lo, b.0.lo),
+              hi: self.0.hi.mul_sub_precise(a.0.hi, b.0.hi),
             })
           }
         }
@@ -772,6 +804,22 @@ impl f64x8 {
     }
 
     #[inline]
+    pub(crate) fn mul_neg_add_precise_backend(self, a: Self, b: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
+            Self(_mm512_fnmadd_pd(self.0, a.0, b.0))
+          } else if #[cfg(target_feature = "avx512f")] {
+            Self::software_mul_add(self, -a, b)
+          } else {
+            Self(Inner {
+              lo: self.0.lo.mul_neg_add_precise(a.0.lo, b.0.lo),
+              hi: self.0.hi.mul_neg_add_precise(a.0.hi, b.0.hi),
+            })
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn mul_neg_add_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
@@ -783,6 +831,22 @@ impl f64x8 {
             Self(Inner {
               lo: self.0.lo.mul_neg_add(a.0.lo, b.0.lo),
               hi: self.0.hi.mul_neg_add(a.0.hi, b.0.hi),
+            })
+          }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn mul_neg_sub_precise_backend(self, a: Self, b: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
+            Self(_mm512_fnmsub_pd(self.0, a.0, b.0))
+          } else if #[cfg(target_feature = "avx512f")] {
+            Self::software_mul_add(self, -a, -b)
+          } else {
+            Self(Inner {
+              lo: self.0.lo.mul_neg_sub_precise(a.0.lo, b.0.lo),
+              hi: self.0.hi.mul_neg_sub_precise(a.0.hi, b.0.hi),
             })
           }
         }
@@ -1848,6 +1912,26 @@ impl f64x8 {
     #[inline]
     fn nan_pow() -> Self {
         cast::<_, f64x8>(i64x8::splat(0x7FF8000000000000 | 0x101 << 29))
+    }
+
+    #[inline]
+    #[allow(dead_code)]
+    pub(crate) fn to_f32(self) -> f32x8 {
+        pick! {
+          if #[cfg(target_feature = "avx512f")] {
+            f32x8(_mm512_cvtpd_ps(self.0))
+          } else if #[cfg(target_feature = "avx")] {
+            f32x8(_mm256_insertf128_ps::<1>(
+              _mm256_castps128_ps256(_mm256_cvtpd_ps(self.0.lo.0)),
+              _mm256_cvtpd_ps(self.0.hi.0),
+            ))
+          } else {
+            f32x8(crate::f32x8_backend::Inner {
+              lo: self.0.lo.to_f32(),
+              hi: self.0.hi.to_f32(),
+            })
+          }
+        }
     }
 
     #[inline]
