@@ -1,3 +1,4 @@
+#[cfg(not(feature = "std"))]
 use bytemuck::cast;
 
 use crate::{f64x2, f64x4, f64x8, i64x2, i64x4, i64x8};
@@ -38,8 +39,13 @@ macro_rules! n {
                 // This branch must precede the packed arithmetic so unsafe inactive lanes cannot
                 // overflow or underflow inside the error-free transforms.
                 if !(a_safe & b_safe & c_safe).all() {
+                    #[cfg(feature = "std")]
                     return Self::from_array(core::array::from_fn(|i| {
                         a.to_array()[i].mul_add(b.to_array()[i], c.to_array()[i])
+                    }));
+                    #[cfg(not(feature = "std"))]
+                    return Self::from_array(core::array::from_fn(|i| {
+                        f64_software_mul_add(a.to_array()[i], b.to_array()[i], c.to_array()[i])
                     }));
                 }
 
@@ -120,6 +126,7 @@ n!(f64x8, i64x8);
 ///
 /// Cannot use `f64::mul_add` because it is `std`-only. Cannot use `libm`
 /// directly because we should not add mandatory dependencies.
+#[cfg(not(feature = "std"))]
 #[inline(never)]
 fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
     // Ported from the `libm` crate:
