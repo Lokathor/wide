@@ -364,6 +364,25 @@ safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl i64x4 {
     #[inline]
+    #[allow(dead_code)]
+    pub(crate) fn to_i32(self) -> i32x4 {
+        pick! {
+          if #[cfg(all(target_feature = "avx512f", target_feature = "avx512vl"))] {
+            i32x4(_mm256_cvtepi64_epi32(self.0))
+          } else if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
+            i32x4(vcombine_s32(vmovn_s64(self.0.lo.0), vmovn_s64(self.0.hi.0)))
+          } else {
+            i32x4::from_array([
+              self.to_array()[0] as i32,
+              self.to_array()[1] as i32,
+              self.to_array()[2] as i32,
+              self.to_array()[3] as i32,
+            ])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn round_float_backend(self) -> f64x4 {
         let arr: [i64; 4] = cast(self);
         cast([arr[0] as f64, arr[1] as f64, arr[2] as f64, arr[3] as f64])

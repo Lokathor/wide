@@ -893,6 +893,19 @@ impl f64x2 {
     }
 
     #[inline]
+    pub(crate) fn mul_add_precise_backend(self, a: Self, b: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="fma"))] {
+            Self(_mm_fmadd_pd(self.0, a.0, b.0))
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
+            Self(vfmaq_f64(b.0, self.0, a.0))
+          } else {
+            Self::software_mul_add(self, a, b)
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn mul_add_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="fma"))] {
@@ -903,6 +916,19 @@ impl f64x2 {
             Self(f64x2_relaxed_madd(self.0, a.0, b.0))
           } else {
             (self * a) + b
+          }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn mul_sub_precise_backend(self, a: Self, b: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="fma"))] {
+            Self(_mm_fmsub_pd(self.0, a.0, b.0))
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
+            Self(vfmaq_f64(vnegq_f64(b.0), self.0, a.0))
+          } else {
+            Self::software_mul_add(self, a, -b)
           }
         }
     }
@@ -923,6 +949,19 @@ impl f64x2 {
     }
 
     #[inline]
+    pub(crate) fn mul_neg_add_precise_backend(self, a: Self, b: Self) -> Self {
+        pick! {
+            if #[cfg(all(target_feature="fma"))] {
+              Self(_mm_fnmadd_pd(self.0, a.0, b.0))
+            } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
+              Self(vfmsq_f64(b.0, self.0, a.0))
+            } else {
+              Self::software_mul_add(self, -a, b)
+            }
+        }
+    }
+
+    #[inline]
     pub(crate) fn mul_neg_add_backend(self, a: Self, b: Self) -> Self {
         pick! {
             if #[cfg(all(target_feature="fma"))] {
@@ -933,6 +972,19 @@ impl f64x2 {
               Self(f64x2_relaxed_nmadd(self.0, a.0, b.0))
             } else {
               b - (self * a)
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn mul_neg_sub_precise_backend(self, a: Self, b: Self) -> Self {
+        pick! {
+            if #[cfg(all(target_feature="fma"))] {
+              Self(_mm_fnmsub_pd(self.0, a.0, b.0))
+            } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
+              Self(vfmsq_f64(vnegq_f64(b.0), self.0, a.0))
+            } else {
+              Self::software_mul_add(self, -a, -b)
             }
         }
     }

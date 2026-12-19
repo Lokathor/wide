@@ -1067,44 +1067,112 @@ macro_rules! impl_simd_float {
         self - self.trunc()
       }
 
+      /// Fused multiply-add. Computes `(self * a) + b` with only one rounding
+      /// error, yielding a more accurate result than an unfused multiply-add.
+      ///
+      /// If there is hardware FMA support, this is typically faster than an
+      /// unfused multiply-add. If not, this uses a software implementation that
+      /// is a lot slower. Consider using [`mul_add`](Self::mul_add), which only
+      /// uses FMA if it is faster.
+      #[inline]
+      #[must_use]
+      pub fn mul_add_precise(self, a: Self, b: Self) -> Self {
+        self.mul_add_precise_backend(a, b)
+      }
+
       /// Fused multiply-add. Computes `(self * a) + b`.
       ///
       /// If there is hardware FMA support, this computes the result with only
       /// one rounding error. If not, this falls back to separate multiply and
-      /// add operations, resulting in two rounding errors.
+      /// add operations, resulting in two rounding errors. Consider using
+      /// [`mul_add_precise`](Self::mul_add_precise), which always computes the
+      /// result with only one rounding error, but is slower if there is no
+      /// hardware FMA support.
       #[inline]
       #[must_use]
       pub fn mul_add(self, a: Self, b: Self) -> Self {
         self.mul_add_backend(a, b)
       }
 
+      /// Fused multiply-subtract. Computes `(self * a) - b` with only one
+      /// rounding error, yielding a more accurate result than an unfused
+      /// multiply-subtract.
+      ///
+      /// If there is hardware FMA support, this is typically faster than an
+      /// unfused multiply-subtract. If not, this uses a software implementation
+      /// that is a lot slower. Consider using [`mul_sub`](Self::mul_sub), which
+      /// only uses FMA if it is faster.
+      #[inline]
+      #[must_use]
+      pub fn mul_sub_precise(self, a: Self, b: Self) -> Self {
+        self.mul_sub_precise_backend(a, b)
+      }
+
       /// Fused multiply-sub. Computes `(self * a) - b`.
       ///
       /// If there is hardware FMA support, this computes the result with only
       /// one rounding error. If not, this falls back to separate multiply and
-      /// add operations, resulting in two rounding errors.
+      /// add operations, resulting in two rounding errors. Consider using
+      /// [`mul_sub_precise`](Self::mul_sub_precise), which always computes the
+      /// result with only one rounding error, but is slower if there is no
+      /// hardware FMA support.
       #[inline]
       #[must_use]
       pub fn mul_sub(self, a: Self, b: Self) -> Self {
         self.mul_sub_backend(a, b)
       }
 
+      /// Fused multiply-negate-add. Computes `-(self * a) + b` with only one
+      /// rounding error, yielding a more accurate result than an unfused
+      /// multiply-add.
+      ///
+      /// If there is hardware FMA support, this is typically faster than an
+      /// unfused multiply-add. If not, this uses a software implementation that
+      /// is a lot slower. Consider using [`mul_neg_add`](Self::mul_neg_add),
+      /// which only uses FMA if it is faster.
+      #[inline]
+      #[must_use]
+      pub fn mul_neg_add_precise(self, a: Self, b: Self) -> Self {
+        self.mul_neg_add_precise_backend(a, b)
+      }
+
       /// Fused multiply-negate-add. Computes `-(self * a) + b`.
       ///
       /// If there is hardware FMA support, this computes the result with only
       /// one rounding error. If not, this falls back to separate multiply and
-      /// add operations, resulting in two rounding errors.
+      /// add operations, resulting in two rounding errors. Consider using
+      /// [`mul_neg_add_precise`](Self::mul_neg_add_precise), which always
+      /// computes the result with only one rounding error, but is slower if
+      /// there is no hardware FMA support.
       #[inline]
       #[must_use]
       pub fn mul_neg_add(self, a: Self, b: Self) -> Self {
         self.mul_neg_add_backend(a, b)
       }
 
+      /// Fused multiply-negate-subtract. Computes `-(self * a) - b` with only
+      /// one rounding error, yielding a more accurate result than an unfused
+      /// multiply-subtract.
+      ///
+      /// If there is hardware FMA support, this is typically faster than an
+      /// unfused multiply-subtract. If not, this uses a software implementation
+      /// that is a lot slower. Consider using
+      /// [`mul_neg_sub`](Self::mul_neg_sub), which only uses FMA if it is
+      /// faster.
+      #[inline]
+      #[must_use]
+      pub fn mul_neg_sub_precise(self, a: Self, b: Self) -> Self {
+        self.mul_neg_sub_precise_backend(a, b)
+      }
+
       /// Fused multiply-negate-sub. Computes `-(self * a) - b`.
       ///
       /// If there is hardware FMA support, this computes the result with only
       /// one rounding error. If not, this falls back to separate multiply and
-      /// add operations, resulting in two rounding errors.
+      /// add operations, resulting in two rounding errors. Consider using
+      /// [`mul_neg_sub_precise`](Self::mul_neg_sub_precise), which always
+      /// computes the result with only one rounding error, but is slower if
+      /// there is no hardware FMA support.
       #[inline]
       #[must_use]
       pub fn mul_neg_sub(self, a: Self, b: Self) -> Self {
