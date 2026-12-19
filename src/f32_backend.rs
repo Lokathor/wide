@@ -9,9 +9,9 @@ macro_rules! n_where_f64_is_supported {
                 // Ported from the `fearless-simd` crate:
                 // https://github.com/linebender/fearless_simd/blob/main/fearless_simd/src/math.rs
 
-                let (a_low, a_high) = a.widen();
-                let (b_low, b_high) = b.widen();
-                let (c_low, c_high) = c.widen();
+                let a = a.to_f64();
+                let b = b.to_f64();
+                let c = c.to_f64();
 
                 // Every finite f32 product is exactly representable as f64. Every exact finite
                 // product-plus-add is a multiple of 2^-298 with magnitude below 2^256, so none of
@@ -19,29 +19,24 @@ macro_rules! n_where_f64_is_supported {
                 // narrowed directly. For a normal f32 result, the only possible double-rounding
                 // error is when that sum is exactly halfway between two adjacent f32 values. This
                 // also recognizes the f32 finite/infinity overflow threshold.
-                let product_low = a_low * b_low;
-                let product_high = a_high * b_high;
-                let mut sum_low = product_low + c_low;
-                let mut sum_high = product_high + c_high;
+                let product = a * b;
+                let mut sum = product + c;
 
                 const MIDPOINT_FRACTION_MASK: i64 = 0x1fff_ffff;
                 const MIDPOINT_FRACTION: i64 = 0x1000_0000;
-                let midpoint_low = (sum_low.bitcast::<i64x2<_>>() & MIDPOINT_FRACTION_MASK)
-                    .simd_eq(MIDPOINT_FRACTION);
-                let midpoint_high = (sum_high.bitcast::<i64x2<_>>() & MIDPOINT_FRACTION_MASK)
+                let midpoint = (sum.to_bits().cast_signed() & MIDPOINT_FRACTION_MASK)
                     .simd_eq(MIDPOINT_FRACTION);
                 // Subnormal f32 values have fewer than 24 significant bits, so their midpoint
                 // position within the f64 significand varies with the result's exponent. Use a
                 // provisional narrowing to identify every result whose rounding interval touches
                 // the subnormal range, including zero and the smallest normal value. Those rare
                 // lanes take the general round-to-odd path below.
-                let mut provisional = sum_low.narrow(sum_high);
-                let abs_provisional_bits = provisional.bitcast::<i32x4<_>>() & 0x7fff_ffff;
+                let mut provisional = sum.to_f32();
+                let abs_provisional_bits = provisional.to_bits().cast_signed() & 0x7fff_ffff;
                 let at_most_min_normal = abs_provisional_bits.simd_lt(0x0080_0001);
-                let (subnormal_low, subnormal_high) = at_most_min_normal.widen();
-                let round_to_odd_low = midpoint_low | subnormal_low;
-                let round_to_odd_high = midpoint_high | subnormal_high;
-                let any_round_to_odd = (round_to_odd_low | round_to_odd_high).any_true();
+                let subnormal = at_most_min_normal.to_i64();
+                let round_to_odd = midpoint | subnormal;
+                let any_round_to_odd = round_to_odd.any();
 
                 // Optimization notes:
                 // On uniform numeric values over the entire range, this branch only fires once per 685k calls,
@@ -54,38 +49,23 @@ macro_rules! n_where_f64_is_supported {
                     // `sum + error == product + c` exactly. If a candidate addition was
                     // inexact and its rounded f64 significand is even, shift it by one ULP toward
                     // the error. This produces the round-to-odd intermediate from Theorem 3.
-                    let virtual_low = sum_low - product_low;
-                    let error_low = (product_low - (sum_low - virtual_low)) + (c_low - virtual_low);
-                    let virtual_high = sum_high - product_high;
-                    let error_high =
-                        (product_high - (sum_high - virtual_high)) + (c_high - virtual_high);
+                    let r#virtual = sum - product;
+                    let error = (product - (sum - r#virtual)) + (c - r#virtual);
 
-                    let sum_low_bits = sum_low.bitcast::<i64x2<_>>();
-                    let even_low = (sum_low_bits & 1).simd_eq(0);
+                    let sum_bits = sum.to_bits().cast_signed();
+                    let even = (sum_bits & 1).simd_eq(0);
                     // Negate the sign bit and set the low bit: -1 if signs differ, +1 otherwise.
-                    let sign_low = ((sum_low_bits ^ error_low.bitcast::<i64x2<_>>())
-                        .bitcast::<u64x2<_>>()
-                        >> 63)
-                        .bitcast::<i64x2<_>>();
-                    let direction_low = (i64x2::<_>::splat(simd, 0) - sign_low) | 1;
-                    sum_low = (round_to_odd_low & even_low & !error_low.simd_eq(0.0)).select(
-                        (sum_low_bits + direction_low).bitcast::<f64x2<_>>(),
-                        sum_low,
-                    );
+                    let sign = ((sum_bits ^ error.to_bits().cast_signed()).cast_unsigned()
+                        >> 63u32)
+                        .cast_signed();
+                    let direction = -sign | 1;
+                    sum = (round_to_odd & even & !error.simd_eq(0.0).to_bits().cast_signed())
+                        .select(
+                            $f64xN::from_bits((sum_bits + direction).cast_unsigned()),
+                            sum,
+                        );
 
-                    let sum_high_bits = sum_high.bitcast::<i64x2<_>>();
-                    let even_high = (sum_high_bits & 1).simd_eq(0);
-                    let sign_high = ((sum_high_bits ^ error_high.bitcast::<i64x2<_>>())
-                        .bitcast::<u64x2<_>>()
-                        >> 63)
-                        .bitcast::<i64x2<_>>();
-                    let direction_high = (i64x2::<_>::splat(simd, 0) - sign_high) | 1;
-                    sum_high = (round_to_odd_high & even_high & !error_high.simd_eq(0.0)).select(
-                        (sum_high_bits + direction_high).bitcast::<f64x2<_>>(),
-                        sum_high,
-                    );
-
-                    provisional = sum_low.narrow(sum_high);
+                    provisional = sum.to_f32();
                 }
 
                 provisional
