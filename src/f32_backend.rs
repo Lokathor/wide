@@ -59,11 +59,10 @@ macro_rules! n_where_f64_is_supported {
                         >> 63u32)
                         .cast_signed();
                     let direction = -sign | 1;
-                    sum = (round_to_odd & even & !error.simd_eq(0.0).to_bits().cast_signed())
-                        .select(
-                            $f64xN::from_bits((sum_bits + direction).cast_unsigned()),
-                            sum,
-                        );
+                    let add_direction =
+                        round_to_odd & even & !error.simd_eq(0.0).to_bits().cast_signed();
+                    sum =
+                        $f64xN::from_bits((sum_bits + (add_direction & direction)).cast_unsigned());
 
                     provisional = sum.to_f32();
                 }
