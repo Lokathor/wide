@@ -539,6 +539,12 @@ fn test_fract() {
     });
 }
 
+// Currently, `libm` FMA implementations sometimes return the wrong result, so
+// when `T::mul_add` uses `libm` as a fallback, the reference of this test is
+// incorrect. Out of the CI targets, this only happens in WASM. Disabling the
+// test is relatively safe, because the `wide` software FMA implementations do
+// not have any target-specific code.
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn test_mul_add() {
     for_simd_types!(|T: Float, N| {
