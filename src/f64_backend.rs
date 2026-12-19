@@ -205,53 +205,24 @@ fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
         } else if n < exp_min {
             // When scaling toward 0, the prescaling is limited to a value that does not allow `x` to
             // go subnormal. This avoids double rounding.
-            if u64::BITS > 16 {
-                // `mul` s.t. `!(x * mul).is_subnormal() ∀ x`
-                let mul = f_exp_min * f_pow_subnorm;
-                let add = -exp_min - sig_total_bits as i32;
 
-                // Worse case negative `n`: `x`  is the maximum positive value, the result is `f64::MIN`.
-                // This must be reachable by three scaling multiplications (two here and one final).
-                debug_assert!(-exp_min + F64_SIG_BITS as i32 + exp_max <= add * 2 + -exp_min);
+            // `mul` s.t. `!(x * mul).is_subnormal() ∀ x`
+            let mul = f_exp_min * f_pow_subnorm;
+            let add = -exp_min - sig_total_bits as i32;
 
+            // Worse case negative `n`: `x`  is the maximum positive value, the result is `f64::MIN`.
+            // This must be reachable by three scaling multiplications (two here and one final).
+            debug_assert!(-exp_min + F64_SIG_BITS as i32 + exp_max <= add * 2 + -exp_min);
+
+            x *= mul;
+            n += add;
+
+            if n < exp_min {
                 x *= mul;
                 n += add;
 
                 if n < exp_min {
-                    x *= mul;
-                    n += add;
-
-                    if n < exp_min {
-                        n = exp_min;
-                    }
-                }
-            } else {
-                // `f16` is unique compared to other float types in that the difference between the
-                // minimum exponent and the significand bits (`add = -exp_min - sig_total_bits`) is
-                // small, only three. The above method depend on decrementing `n` by `add` two times;
-                // for other float types this works out because `add` is a substantial fraction of
-                // the exponent range. For `f16`, however, 3 is relatively small compared to the
-                // exponent range (which is 39), so that requires ~10 prescale rounds rather than two.
-                //
-                // Work aroudn this by using a different algorithm that calculates the prescale
-                // dynamically based on the maximum possible value. This adds more operations per round
-                // since it needs to construct the scale, but works better in the general case.
-                let add = -(n + sig_total_bits as i32).max(exp_min);
-                let mul = from_parts(false, (F64_EXP_BIAS as i32 - add) as u32, zero);
-
-                x *= mul;
-                n += add;
-
-                if n < exp_min {
-                    let add = -(n + sig_total_bits as i32).max(exp_min);
-                    let mul = from_parts(false, (F64_EXP_BIAS as i32 - add) as u32, zero);
-
-                    x *= mul;
-                    n += add;
-
-                    if n < exp_min {
-                        n = exp_min;
-                    }
+                    n = exp_min;
                 }
             }
         }
