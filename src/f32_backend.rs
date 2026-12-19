@@ -132,42 +132,54 @@ mod tests {
             );
         }
 
-        for x in (0..100usize).map(|i| {
-            i32x4::from_array(core::array::from_fn(|lane| {
-                i.wrapping_mul(9).wrapping_add(lane) as i32
-            }))
-        }) {
+        for x in (0..100usize)
+            .map(|i| {
+                i32x4::from_array(core::array::from_fn(|lane| {
+                    i.wrapping_mul(9).wrapping_add(lane) as i32
+                }))
+            })
+            .flat_map(|x| [x, -x])
+        {
             assert_eq!(
                 x.to_i64(),
                 i64x4::from_array(x.to_array().map(|x| x as i64))
             );
         }
-        for x in (0..100usize).map(|i| {
-            i64x4::from_array(core::array::from_fn(|lane| {
-                i.wrapping_mul(9).wrapping_add(lane) as i64
-            }))
-        }) {
+        for x in (0..100usize)
+            .map(|i| {
+                i64x4::from_array(core::array::from_fn(|lane| {
+                    i.wrapping_mul(9).wrapping_add(lane) as i64
+                }))
+            })
+            .flat_map(|x| [x, -x])
+        {
             assert_eq!(
                 x.to_i32(),
                 i32x4::from_array(x.to_array().map(|x| x as i32))
             );
         }
 
-        for x in (0..100usize).map(|i| {
-            i32x8::from_array(core::array::from_fn(|lane| {
-                i.wrapping_mul(9).wrapping_add(lane) as i32
-            }))
-        }) {
+        for x in (0..100usize)
+            .map(|i| {
+                i32x8::from_array(core::array::from_fn(|lane| {
+                    i.wrapping_mul(9).wrapping_add(lane) as i32
+                }))
+            })
+            .flat_map(|x| [x, -x])
+        {
             assert_eq!(
                 x.to_i64(),
                 i64x8::from_array(x.to_array().map(|x| x as i64))
             );
         }
-        for x in (0..100usize).map(|i| {
-            i64x8::from_array(core::array::from_fn(|lane| {
-                i.wrapping_mul(9).wrapping_add(lane) as i64
-            }))
-        }) {
+        for x in (0..100usize)
+            .map(|i| {
+                i64x8::from_array(core::array::from_fn(|lane| {
+                    i.wrapping_mul(9).wrapping_add(lane) as i64
+                }))
+            })
+            .flat_map(|x| [x, -x])
+        {
             assert_eq!(
                 x.to_i32(),
                 i32x8::from_array(x.to_array().map(|x| x as i32))
