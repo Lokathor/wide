@@ -1,3 +1,5 @@
+use bytemuck::cast;
+
 use crate::{f64x2, f64x4, f64x8, i64x2, i64x4, i64x8};
 
 macro_rules! n {
@@ -118,45 +120,71 @@ n!(f64x8, i64x8);
 ///
 /// Cannot use `f64::mul_add` because it is `std`-only. Cannot use `libm`
 /// directly because we should not add mandatory dependencies.
+#[inline(never)]
 fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
     // Ported from the `libm` crate:
     // https://github.com/rust-lang/compiler-builtins/blob/main/libm/src/math/generic/fma.rs
 
-    fn scalbn<F: Float>(mut x: F, mut n: i32) -> F
-    where
-        u32: CastInto<F::Int>,
-        F::Int: CastFrom<i32>,
-        F::Int: CastFrom<u32>,
-    {
-        let zero = IntTy::<F>::ZERO;
+    const F64_SIG_BITS: u32 = 52;
+    const F64_EXP_BITS: u32 = u64::BITS - F64_SIG_BITS - 1;
+    const F64_EXP_SAT: u32 = (1 << F64_EXP_BITS) - 1;
+    const F64_EXP_BIAS: u32 = F64_EXP_SAT >> 1;
+    const F64_SIG_MASK: u64 = (1 << F64_SIG_BITS) - 1;
+    const F64_IMPLICIT_BIT: u64 = 1 << F64_SIG_BITS;
+    const F64_MIN_POSITIVE_NORMAL: f64 = f64::from_bits(1 << F64_SIG_BITS);
+    const F64_EXP_MAX: i32 = F64_EXP_BIAS as i32;
+    const F64_EXP_MIN: i32 = -(F64_EXP_MAX - 1);
+
+    #[inline]
+    fn ex(x: f64) -> u32 {
+        (x.to_bits() >> F64_SIG_BITS) as u32 & F64_EXP_SAT
+    }
+
+    #[inline]
+    fn from_parts(negative: bool, exponent: u32, significand: u64) -> f64 {
+        let sign = if negative { 1 } else { 0 };
+        f64::from_bits(
+            (sign << (u64::BITS - 1))
+                | (((exponent & F64_EXP_SAT) as u64) << F64_SIG_BITS)
+                | (significand & F64_SIG_MASK),
+        )
+    }
+
+    #[inline]
+    fn widen_mul(a: u64, b: u64) -> u128 {
+        a as u128 * b as u128
+    }
+
+    fn scalbn(mut x: f64, mut n: i32) -> f64 {
+        let zero = 0;
 
         // Bits including the implicit bit
-        let sig_total_bits = F::SIG_BITS + 1;
+        let sig_total_bits = F64_SIG_BITS + 1;
 
         // Maximum and minimum values when biased
-        let exp_max = F::EXP_MAX;
-        let exp_min = F::EXP_MIN;
+        let exp_max = F64_EXP_MAX;
+        let exp_min = F64_EXP_MIN;
 
         // 2 ^ Emax, maximum positive with null significand (0x1p1023 for f64)
-        let f_exp_max = F::from_parts(false, F::EXP_BIAS << 1, zero);
+        let f_exp_max = from_parts(false, F64_EXP_BIAS << 1, zero);
 
         // 2 ^ Emin, minimum positive normal with null significand (0x1p-1022 for f64)
-        let f_exp_min = F::from_parts(false, 1, zero);
+        let f_exp_min = from_parts(false, 1, zero);
 
         // 2 ^ sig_total_bits, moltiplier to normalize subnormals (0x1p53 for f64)
-        let f_pow_subnorm = F::from_parts(false, sig_total_bits + F::EXP_BIAS, zero);
+        let f_pow_subnorm = from_parts(false, sig_total_bits + F64_EXP_BIAS, zero);
 
         /*
          * The goal is to multiply `x` by a scale factor that applies `n`. However, there are cases
-         * where `2^n` is not representable by `F` but the result should be, e.g. `x = 2^Emin` with
+         * where `2^n` is not representable by `f64` but the result should be, e.g. `x = 2^Emin` with
          * `n = -EMin + 2` (one out of range of 2^Emax). To get around this, reduce the magnitude of
-         * the final scale operation by prescaling by the max/min power representable by `F`.
+         * the final scale operation by prescaling by the max/min power representable by `f64`.
          */
 
         if n > exp_max {
-            // Worse case positive `n`: `x`  is the minimum subnormal value, the result is `F::MAX`.
+            // Worse case positive `n`: `x`  is the minimum subnormal value, the result is `f64::MAX`.
             // This can be reached by three scaling multiplications (two here and one final).
-            debug_assert!(-exp_min + F::SIG_BITS as i32 + exp_max <= exp_max * 3);
+            debug_assert!(-exp_min + F64_SIG_BITS as i32 + exp_max <= exp_max * 3);
 
             x *= f_exp_max;
             n -= exp_max;
@@ -170,14 +198,14 @@ fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
         } else if n < exp_min {
             // When scaling toward 0, the prescaling is limited to a value that does not allow `x` to
             // go subnormal. This avoids double rounding.
-            if F::BITS > 16 {
+            if u64::BITS > 16 {
                 // `mul` s.t. `!(x * mul).is_subnormal() ∀ x`
                 let mul = f_exp_min * f_pow_subnorm;
                 let add = -exp_min - sig_total_bits as i32;
 
-                // Worse case negative `n`: `x`  is the maximum positive value, the result is `F::MIN`.
+                // Worse case negative `n`: `x`  is the maximum positive value, the result is `f64::MIN`.
                 // This must be reachable by three scaling multiplications (two here and one final).
-                debug_assert!(-exp_min + F::SIG_BITS as i32 + exp_max <= add * 2 + -exp_min);
+                debug_assert!(-exp_min + F64_SIG_BITS as i32 + exp_max <= add * 2 + -exp_min);
 
                 x *= mul;
                 n += add;
@@ -202,14 +230,14 @@ fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
                 // dynamically based on the maximum possible value. This adds more operations per round
                 // since it needs to construct the scale, but works better in the general case.
                 let add = -(n + sig_total_bits as i32).max(exp_min);
-                let mul = F::from_parts(false, (F::EXP_BIAS as i32 - add) as u32, zero);
+                let mul = from_parts(false, (F64_EXP_BIAS as i32 - add) as u32, zero);
 
                 x *= mul;
                 n += add;
 
                 if n < exp_min {
                     let add = -(n + sig_total_bits as i32).max(exp_min);
-                    let mul = F::from_parts(false, (F::EXP_BIAS as i32 - add) as u32, zero);
+                    let mul = from_parts(false, (F64_EXP_BIAS as i32 - add) as u32, zero);
 
                     x *= mul;
                     n += add;
@@ -221,44 +249,44 @@ fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
             }
         }
 
-        let scale = F::from_parts(false, (F::EXP_BIAS as i32 + n) as u32, zero);
+        let scale = from_parts(false, (F64_EXP_BIAS as i32 + n) as u32, zero);
         x * scale
     }
 
-    /// Representation of `F` that has handled subnormals.
+    /// Representation of `f64` that has handled subnormals.
     #[derive(Clone, Copy, Debug)]
-    struct Norm<F: Float> {
+    struct Norm {
         /// Normalized significand with one guard bit, unsigned.
-        m: F::Int,
+        m: u64,
         /// Exponent of the mantissa such that `m * 2^e = x`. Accounts for the shift in the mantissa
         /// and the guard bit; that is, 1.0 will normalize as `m = 1 << 53` and `e = -53`.
         e: i32,
         neg: bool,
     }
 
-    impl<F: Float> Norm<F> {
+    impl Norm {
         /// Unbias the exponent and account for the mantissa's precision, including the guard bit.
-        const EXP_UNBIAS: u32 = F::EXP_BIAS + F::SIG_BITS + 1;
+        const EXP_UNBIAS: u32 = F64_EXP_BIAS + F64_SIG_BITS + 1;
 
         /// Values greater than this had a saturated exponent (infinity or NaN), OR were zero and we
         /// adjusted the exponent such that it exceeds this threashold.
-        const ZERO_INF_NAN: u32 = F::EXP_SAT - Self::EXP_UNBIAS;
+        const ZERO_INF_NAN: u32 = F64_EXP_SAT - Self::EXP_UNBIAS;
 
-        fn from_float(x: F) -> Self {
+        fn from_float(x: f64) -> Self {
             let mut ix = x.to_bits();
-            let mut e = x.ex() as i32;
+            let mut e = ex(x) as i32;
             let neg = x.is_sign_negative();
             if e == 0 {
                 // Normalize subnormals by multiplication
-                let scale_i = F::BITS - 1;
-                let scale_f = F::from_parts(false, scale_i + F::EXP_BIAS, F::Int::ZERO);
+                let scale_i = u64::BITS - 1;
+                let scale_f = from_parts(false, scale_i + F64_EXP_BIAS, 0);
                 let scaled = x * scale_f;
                 ix = scaled.to_bits();
-                e = scaled.ex() as i32;
+                e = ex(scaled) as i32;
                 e = if e == 0 {
                     // If the exponent is still zero, the input was zero. Artifically set this value
                     // such that the final `e` will exceed `ZERO_INF_NAN`.
-                    1 << F::EXP_BITS
+                    1 << F64_EXP_BITS
                 } else {
                     // Otherwise, account for the scaling we just did.
                     e - scale_i as i32
@@ -268,8 +296,8 @@ fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
             e -= Self::EXP_UNBIAS as i32;
 
             // Absolute  value, set the implicit bit, and shift to create a guard bit
-            ix &= F::SIG_MASK;
-            ix |= F::IMPLICIT_BIT;
+            ix &= F64_SIG_MASK;
+            ix |= F64_IMPLICIT_BIT;
             ix <<= 1;
 
             Self { m: ix, e, neg }
@@ -287,8 +315,8 @@ fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
         }
     }
 
-    let one = IntTy::<F>::ONE;
-    let zero = IntTy::<F>::ZERO;
+    let one = 1;
+    let zero = 0;
 
     // Normalize such that the top of the mantissa is zero and we have a guard bit.
     let nx = Norm::from_float(x);
@@ -297,34 +325,43 @@ fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
 
     if nx.is_zero_nan_inf() || ny.is_zero_nan_inf() {
         // Value will overflow, defer to non-fused operations.
-        return FpResult::ok(x * y + z);
+        return x * y + z;
     }
 
     if nz.is_zero_nan_inf() {
         if nz.is_zero() {
             // Empty add component means we only need to multiply.
-            return FpResult::ok(x * y);
+            return x * y;
         }
         // `z` is NaN or infinity, which sets the result.
-        return FpResult::ok(z);
+        return z;
     }
 
     // multiply: r = x * y
-    let zhi: F::Int;
-    let zlo: F::Int;
-    let (mut rlo, mut rhi) = nx.m.widen_mul(ny.m).lo_hi();
+    let zhi: u64;
+    let zlo: u64;
+    let (mut rlo, mut rhi) = {
+        let r = widen_mul(nx.m, ny.m);
+
+        #[cfg(target_endian = "little")]
+        let [rlo, rhi] = cast::<u128, [u64; 2]>(r);
+        #[cfg(target_endian = "big")]
+        let [rhi, rlo] = cast::<u128, [u64; 2]>(r);
+
+        (rlo, rhi)
+    };
 
     // Exponent result of multiplication
     let mut e: i32 = nx.e + ny.e;
     // Needed shift to align `z` to the multiplication result
     let mut d: i32 = nz.e - e;
-    let sbits = F::BITS as i32;
+    let sbits = u64::BITS as i32;
 
     // Scale `z`. Shift `z <<= kz`, `r >>= kr`, so `kz+kr == d`, set `e = e+kr` (== ez-kz)
     if d > 0 {
         // The magnitude of `z` is larger than `x * y`
         if d < sbits {
-            // Maximum shift of one `F::BITS` means shifted `z` will fit into `2 * F::BITS`. Shift
+            // Maximum shift of one `f64::BITS` means shifted `z` will fit into `2 * f64::BITS`. Shift
             // it into `(zhi, zlo)`. No exponent adjustment necessary.
             zlo = nz.m << d;
             zhi = nz.m >> (sbits - d);
@@ -344,7 +381,7 @@ fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
                 // Remaining shift fits within `sbits`. Leave `z` in place, shift `x * y`
                 rlo = (rhi << (sbits - d)) | (rlo >> d);
                 // Set the sticky bit
-                rlo |= IntTy::<F>::from((rlo << (sbits - d)) != zero);
+                rlo |= u64::from((rlo << (sbits - d)) != zero);
                 rhi = rhi >> d;
             } else {
                 // `z`'s magnitude is enough that `x * y` is irrelevant. It was nonzero, so set
@@ -362,7 +399,7 @@ fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
             zlo = nz.m;
         } else if d < sbits {
             // Shift s.t. `nz.m` fits into `zlo`
-            let sticky = IntTy::<F>::from((nz.m << (sbits - d)) != zero);
+            let sticky = u64::from((nz.m << (sbits - d)) != zero);
             zlo = (nz.m >> d) | sticky;
         } else {
             // Would be entirely shifted out, only set the sticky bit
@@ -379,15 +416,15 @@ fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
     if samesign {
         // r += z
         rlo = rlo.wrapping_add(zlo);
-        rhi += zhi + IntTy::<F>::from(rlo < zlo);
+        rhi += zhi + u64::from(rlo < zlo);
     } else {
         // r -= z
         let (res, borrow) = rlo.overflowing_sub(zlo);
         rlo = res;
-        rhi = rhi.wrapping_sub(zhi.wrapping_add(IntTy::<F>::from(borrow)));
-        if (rhi >> (F::BITS - 1)) != zero {
-            rlo = rlo.signed().wrapping_neg().unsigned();
-            rhi = rhi.signed().wrapping_neg().unsigned() - IntTy::<F>::from(rlo != zero);
+        rhi = rhi.wrapping_sub(zhi.wrapping_add(u64::from(borrow)));
+        if (rhi >> (u64::BITS - 1)) != zero {
+            rlo = rlo.cast_signed().wrapping_neg().cast_unsigned();
+            rhi = rhi.cast_signed().wrapping_neg().cast_unsigned() - u64::from(rlo != zero);
             neg = !neg;
         }
         rhi_nonzero = rhi != zero;
@@ -402,7 +439,7 @@ fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
         d = rhi.leading_zeros() as i32 - 1;
         rhi = (rhi << d) | (rlo >> (sbits - d));
         // Update sticky
-        rhi |= IntTy::<F>::from((rlo << d) != zero);
+        rhi |= u64::from((rlo << d) != zero);
     } else if rlo != zero {
         // `rhi` is zero, `rlo` is the entire result and needs to be shifted
         d = rlo.leading_zeros() as i32 - 1;
@@ -414,74 +451,70 @@ fn f64_software_mul_add(x: f64, y: f64, z: f64) -> f64 {
         }
     } else {
         // exact +/- 0.0
-        return FpResult::ok(x * y + z);
+        return x * y + z;
     }
 
     e -= d;
 
     // Use int->float conversion to populate the significand.
     // i is in [1 << (BITS - 2), (1 << (BITS - 1)) - 1]
-    let mut i: F::SignedInt = rhi.signed();
+    let mut i: i64 = rhi.cast_signed();
 
     if neg {
         i = -i;
     }
 
     // `|r|` is in `[0x1p62,0x1p63]` for `f64`
-    let mut r: F = F::cast_from_lossy(i);
+    let mut r: f64 = i as f64;
 
     /* Account for subnormal and rounding */
 
     // Unbiased exponent for the maximum value of `r`
-    let max_pow = F::BITS - 1 + F::EXP_BIAS;
-
-    let mut status = Status::OK;
+    let max_pow = u64::BITS - 1 + F64_EXP_BIAS;
 
     if e < -(max_pow as i32 - 2) {
         // Result is subnormal before rounding
         if e == -(max_pow as i32 - 1) {
-            let mut c = F::from_parts(false, max_pow, zero);
+            let mut c = from_parts(false, max_pow, zero);
             if neg {
                 c = -c;
             }
 
             if r == c {
                 // Min normal after rounding,
-                status.set_underflow(true);
-                r = F::MIN_POSITIVE_NORMAL.copysign(r);
-                return FpResult::new(r, status);
+                r = F64_MIN_POSITIVE_NORMAL.copysign(r);
+                return r;
             }
 
-            if (rhi << (F::SIG_BITS + 1)) != zero {
+            if (rhi << (F64_SIG_BITS + 1)) != zero {
                 // Account for truncated bits. One bit will be lost in the `scalbn` call, add
                 // another top bit to avoid double rounding if inexact.
-                let iu: F::Int = (rhi >> 1) | (rhi & one) | (one << (F::BITS - 2));
-                i = iu.signed();
+                let iu: u64 = (rhi >> 1) | (rhi & one) | (one << (u64::BITS - 2));
+                i = iu.cast_signed();
 
                 if neg {
                     i = -i;
                 }
 
-                r = F::cast_from_lossy(i);
+                r = i as f64;
 
                 // Remove the top bit
-                r = F::cast_from(2i8) * r - c;
-                status.set_underflow(true);
+                r = 2.0 * r - c;
             }
         } else {
             // Only round once when scaled
-            d = F::EXP_BITS as i32 - 1;
-            let sticky = IntTy::<F>::from(rhi << (F::BITS as i32 - d) != zero);
-            i = (((rhi >> d) | sticky) << d).signed();
+            d = F64_EXP_BITS as i32 - 1;
+            let sticky = u64::from(rhi << (u64::BITS as i32 - d) != zero);
+            i = (((rhi >> d) | sticky) << d).cast_signed();
 
             if neg {
                 i = -i;
             }
 
-            r = F::cast_from_lossy(i);
+            r = i as f64;
         }
     }
 
     // Use our exponent to scale the final value.
-    FpResult::new(super::scalbn(r, e), status)
+    scalbn(r, e)
 }
