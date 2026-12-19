@@ -1086,7 +1086,7 @@ macro_rules! impl_simd_float {
       /// one rounding error. If not, this falls back to separate multiply and
       /// add operations, resulting in two rounding errors. Consider using
       /// [`mul_add_precise`](Self::mul_add_precise), which always computes the
-      /// result with only one rounding error, but is slower where there is no
+      /// result with only one rounding error, but is slower if there is no
       /// hardware FMA support.
       #[inline]
       #[must_use]
@@ -1114,7 +1114,7 @@ macro_rules! impl_simd_float {
       /// one rounding error. If not, this falls back to separate multiply and
       /// add operations, resulting in two rounding errors. Consider using
       /// [`mul_sub_precise`](Self::mul_sub_precise), which always computes the
-      /// result with only one rounding error, but is slower where there is no
+      /// result with only one rounding error, but is slower if there is no
       /// hardware FMA support.
       #[inline]
       #[must_use]
@@ -1142,7 +1142,7 @@ macro_rules! impl_simd_float {
       /// one rounding error. If not, this falls back to separate multiply and
       /// add operations, resulting in two rounding errors. Consider using
       /// [`mul_neg_add_precise`](Self::mul_neg_add_precise), which always
-      /// computes the result with only one rounding error, but is slower where
+      /// computes the result with only one rounding error, but is slower if
       /// there is no hardware FMA support.
       #[inline]
       #[must_use]
@@ -1171,7 +1171,7 @@ macro_rules! impl_simd_float {
       /// one rounding error. If not, this falls back to separate multiply and
       /// add operations, resulting in two rounding errors. Consider using
       /// [`mul_neg_sub_precise`](Self::mul_neg_sub_precise), which always
-      /// computes the result with only one rounding error, but is slower where
+      /// computes the result with only one rounding error, but is slower if
       /// there is no hardware FMA support.
       #[inline]
       #[must_use]
