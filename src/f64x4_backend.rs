@@ -1839,6 +1839,27 @@ impl f64x4 {
     }
 
     #[inline]
+    #[allow(dead_code)]
+    pub(crate) fn to_f32(self) -> f32x4 {
+        pick! {
+          if #[cfg(target_feature = "avx")] {
+            f32x4(_mm256_cvtpd_ps(self.0))
+          } else if #[cfg(target_feature = "sse2")] {
+            f32x4(_mm_movelh_ps(_mm_cvtpd_ps(self.0.lo.0), _mm_cvtpd_ps(self.0.hi.0)))
+          } else if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
+            f32x4(vcombine_f32(vcvt_f32_f64(self.0.lo.0), vcvt_f32_f64(self.0.hi.0)))
+          } else {
+            f32x4::from_array([
+              self.to_array()[0] as f32,
+              self.to_array()[1] as f32,
+              self.to_array()[2] as f32,
+              self.to_array()[3] as f32,
+            ])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn from_i32x4_backend(v: i32x4) -> Self {
         pick! {
           if #[cfg(target_feature="avx")] {

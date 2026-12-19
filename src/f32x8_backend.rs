@@ -1645,6 +1645,26 @@ impl f32x8 {
     }
 
     #[inline]
+    #[allow(dead_code)]
+    pub(crate) fn to_f64(self) -> f64x8 {
+        pick! {
+          if #[cfg(target_feature = "avx512f")] {
+            f64x8(_mm512_cvtps_pd(self.0))
+          } else if #[cfg(target_feature = "avx")] {
+            f64x8(crate::f64x8_backend::Inner {
+              lo: f64x4(_mm256_cvtps_pd(_mm256_castps256_ps128(self.0))),
+              hi: f64x4(_mm256_cvtps_pd(_mm256_extractf128_ps::<1>(self.0))),
+            })
+          } else {
+            f64x8(crate::f64x8_backend::Inner {
+              lo: self.0.lo.to_f64(),
+              hi: self.0.hi.to_f64(),
+            })
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn from_i32x8_backend(v: i32x8) -> Self {
         pick! {
           if #[cfg(target_feature="avx2")] {
