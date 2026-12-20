@@ -474,11 +474,22 @@ impl f64x2 {
 
     #[inline]
     pub(crate) fn is_finite_backend(self) -> Self {
-        let shifted_exp_mask = u64x2::from(0xFFE0000000000000);
-        let u: u64x2 = cast(self);
-        let shift_u = u << 1_u64;
-        let out = !(shift_u & shifted_exp_mask).simd_eq(shifted_exp_mask);
-        cast(out)
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512vl"))] {
+            !Self(_mm_castsi128_pd(_mm_movm_epi64(_mm_fpclass_pd_mask::<{
+              0x01 // QNaN
+              // 0x02 // Positive Zero
+              // 0x04 // Negative Zero
+              | 0x08 // Positive Infinity
+              | 0x10 // Negative Infinity
+              // 0x20 // Denormal
+              // 0x40 // Negative
+              | 0x80 // SNaN
+            }>(self))))
+          } else {
+            self.abs().simd_lt(Self::INFINITY)
+          }
+        }
     }
 
     #[inline]
