@@ -132,6 +132,17 @@ impl u8x64 {
     }
 
     #[inline]
+    pub(crate) fn from_bitmask_backend(bitmask: u64) -> Self {
+        pick! {
+          if #[cfg(target_feature = "avx512bw")] {
+            Self(_mm512_movm_epi8(bitmask))
+          } else {
+            cast([u8x32::from_bitmask(bitmask as u32), u8x32::from_bitmask((bitmask >> 32) as u32)])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn any_backend(self) -> bool {
         pick! {
           if #[cfg(target_feature="avx512bw")] {

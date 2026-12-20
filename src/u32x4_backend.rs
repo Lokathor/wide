@@ -170,6 +170,21 @@ impl u32x4 {
     }
 
     #[inline]
+    pub(crate) fn from_bitmask_backend(bitmask: u32) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512vl"))] {
+            Self(_mm_movm_epi32(bitmask as u8))
+          } else if #[cfg(target_arch = "aarch64")] {
+            const LANE_BITS: u32x4 = u32x4::from_array([1 << 0, 1 << 1, 1 << 2, 1 << 3]);
+            Self(vtstq_u32(vdupq_n_u32(bitmask), LANE_BITS.0))
+          } else {
+            const LANE_BITS: u32x4 = u32x4::from_array([1 << 0, 1 << 1, 1 << 2, 1 << 3]);
+            (Self::splat(bitmask) & LANE_BITS).simd_ne(Self::ZERO)
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn any_backend(self) -> bool {
         pick! {
           if #[cfg(target_feature="sse2")] {
