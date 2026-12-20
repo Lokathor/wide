@@ -19,6 +19,8 @@ macro_rules! impl_simd_float {
       SignedSimd = $SignedSimd:ident,
       UnsignedT = $UnsignedT:ident,
       UnsignedSimd = $UnsignedSimd:ident,
+      EXPONENT_MASK = $EXPONENT_MASK:expr,
+      MANTISSA_MASK = $MANTISSA_MASK:expr,
   ) => {
     impl_unary_operator!(
       $Simd,
@@ -445,6 +447,9 @@ macro_rules! impl_simd_float {
       ///
       #[doc = concat!("[the full circle constant (τ)]: core::", stringify!($T), "::consts::TAU")]
       pub const TAU: Self = Self::splat(core::$T::consts::TAU);
+
+      pub(crate) const SIGN_MANTISSA_MASK: $UnsignedSimd
+        = $UnsignedSimd::splat($MANTISSA_MASK | $T::to_bits(-0.0));
 
       /// Returns a [mask] that checks if each element is NaN.
       ///
@@ -1593,6 +1598,8 @@ impl_simd_float!(
     SignedSimd = i32x4,
     UnsignedT = u32,
     UnsignedSimd = u32x4,
+    EXPONENT_MASK = 0x7f80_0000,
+    MANTISSA_MASK = 0x007f_ffff,
 );
 impl_simd_float!(
     T = f32,
@@ -1600,6 +1607,8 @@ impl_simd_float!(
     SignedSimd = i32x8,
     UnsignedT = u32,
     UnsignedSimd = u32x8,
+    EXPONENT_MASK = 0x7f80_0000,
+    MANTISSA_MASK = 0x007f_ffff,
 );
 impl_simd_float!(
     T = f32,
@@ -1607,6 +1616,8 @@ impl_simd_float!(
     SignedSimd = i32x16,
     UnsignedT = u32,
     UnsignedSimd = u32x16,
+    EXPONENT_MASK = 0x7f80_0000,
+    MANTISSA_MASK = 0x007f_ffff,
 );
 impl_simd_float!(
     T = f64,
@@ -1614,6 +1625,8 @@ impl_simd_float!(
     SignedSimd = i64x2,
     UnsignedT = u64,
     UnsignedSimd = u64x2,
+    EXPONENT_MASK = 0x7ff0_0000_0000_0000,
+    MANTISSA_MASK = 0x000f_ffff_ffff_ffff,
 );
 impl_simd_float!(
     T = f64,
@@ -1621,6 +1634,8 @@ impl_simd_float!(
     SignedSimd = i64x4,
     UnsignedT = u64,
     UnsignedSimd = u64x4,
+    EXPONENT_MASK = 0x7ff0_0000_0000_0000,
+    MANTISSA_MASK = 0x000f_ffff_ffff_ffff,
 );
 impl_simd_float!(
     T = f64,
@@ -1628,4 +1643,6 @@ impl_simd_float!(
     SignedSimd = i64x8,
     UnsignedT = u64,
     UnsignedSimd = u64x8,
+    EXPONENT_MASK = 0x7ff0_0000_0000_0000,
+    MANTISSA_MASK = 0x000f_ffff_ffff_ffff,
 );
