@@ -435,20 +435,84 @@ impl f32x16 {
 
     #[inline]
     pub(crate) fn is_infinite_backend(self) -> Self {
-        let shifted_inf = u32x16::from(0xFF000000);
-        let u: u32x16 = cast(self);
-        let shift_u = u << 1_u64;
-        let out = (shift_u).simd_eq(shifted_inf);
-        cast(out)
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512f"))] {
+            Self(_mm512_castsi512_ps(_mm512_movm_epi32(_mm512_fpclass_ps_mask::<{
+              // 0x01 // QNaN
+              // 0x02 // Positive Zero
+              // 0x04 // Negative Zero
+              0x08 // Positive Infinity
+              | 0x10 // Negative Infinity
+              // 0x20 // Denormal
+              // 0x40 // Negative
+              // 0x80 // SNaN
+            }>(self.0))))
+          } else {
+            self.abs().simd_eq(Self::INFINITY)
+          }
+        }
     }
 
     #[inline]
     pub(crate) fn is_finite_backend(self) -> Self {
-        let shifted_exp_mask = u32x16::splat(0xFF000000);
-        let u: u32x16 = cast(self);
-        let shift_u = u << 1_u32;
-        let out = !(shift_u & shifted_exp_mask).simd_eq(shifted_exp_mask);
-        cast(out)
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512f"))] {
+            !Self(_mm512_castsi512_ps(_mm512_movm_epi32(_mm512_fpclass_ps_mask::<{
+              0x01 // QNaN
+              // 0x02 // Positive Zero
+              // 0x04 // Negative Zero
+              | 0x08 // Positive Infinity
+              | 0x10 // Negative Infinity
+              // 0x20 // Denormal
+              // 0x40 // Negative
+              | 0x80 // SNaN
+            }>(self.0))))
+          } else {
+            self.abs().simd_lt(Self::INFINITY)
+          }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn is_subnormal_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512f"))] {
+            Self(_mm512_castsi512_ps(_mm512_movm_epi32(_mm512_fpclass_ps_mask::<{
+              // 0x01 // QNaN
+              // 0x02 // Positive Zero
+              // 0x04 // Negative Zero
+              // 0x08 // Positive Infinity
+              // 0x10 // Negative Infinity
+              0x20 // Denormal
+              // 0x40 // Negative
+              // 0x80 // SNaN
+            }>(self.0))))
+          } else {
+            Self::from_bits(self.to_bits() + u32x16::MAX).abs()
+              .simd_lt(const { Self::splat(f32::MIN_POSITIVE.next_down()) })
+          }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn is_normal_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512f"))] {
+            !Self(_mm512_castsi512_ps(_mm512_movm_epi32(_mm512_fpclass_ps_mask::<{
+              0x01 // QNaN
+              | 0x02 // Positive Zero
+              | 0x04 // Negative Zero
+              | 0x08 // Positive Infinity
+              | 0x10 // Negative Infinity
+              | 0x20 // Denormal
+              // 0x40 // Negative
+              | 0x80 // SNaN
+            }>(self.0))))
+          } else {
+            Self::from_bits(self.to_bits() | Self::SIGN_MANTISSA_MASK)
+              .simd_lt(Self::from_bits(Self::SIGN_MANTISSA_MASK))
+          }
+        }
     }
 
     #[inline]
