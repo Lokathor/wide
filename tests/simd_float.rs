@@ -317,18 +317,11 @@ fn test_fast_reduce_min() {
 #[test]
 fn test_midpoint() {
     for_simd_types!(|T: Float, N| {
-        for [value, other] in fuzz_iter::<[[T; N]; 2]>() {
-            let expected = std::array::from_fn::<T, N, _>(|i| value[i].midpoint(other[i]));
-            let actual = Simd::from_array(value)
-                .midpoint(Simd::from_array(other))
-                .to_array();
+        for [a, b] in fuzz_iter::<[[T; N]; 2]>() {
+            let expected = Simd::from_array(std::array::from_fn(|i| a[i].midpoint(b[i])));
+            let actual = Simd::from_array(a).midpoint(Simd::from_array(b));
 
-            assert!(
-                (0..N).all(|i| float_eq!(actual[i], expected[i])
-                    || value[i].abs() > T::MAX * 0.5
-                    || other[i].abs() > T::MAX * 0.5),
-                dbg!(actual, expected, value, other)
-            );
+            assert_float_eq!(actual, expected, dbg!(a, b));
         }
     });
 }
