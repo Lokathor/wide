@@ -9,6 +9,9 @@
   `mul_neg_sub_precise`, which always compute the result with only one rounding
   error
 
+* [#429](https://github.com/Lokathor/wide/pull/429): Add SIMD float functions
+  `is_subnormal` and `is_normal`
+
 ### Changed
 
 * [#428](https://github.com/Lokathor/wide/pull/428): **Performance Regression**.
@@ -34,6 +37,9 @@
 * [#423](https://github.com/Lokathor/wide/pull/423): Use the `relaxed-simd`
   fused multiply-add instructions on `wasm` for `mul_add`, `mul_sub`,
   `mul_neg_add` and `mul_neg_sub` of `f32x*` and `f64x*`
+
+* [#429](https://github.com/Lokathor/wide/pull/429): Optimize SIMD float
+  functions `is_infinite` and `is_finite`
 
 ### Fixed
 
