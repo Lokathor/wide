@@ -1084,6 +1084,34 @@ fn test_to_bitmask() {
 }
 
 #[test]
+fn test_from_bitmask() {
+    for_simd_types!(|T: Float, N| {
+        for bitmask in fuzz_iter::<u64>() {
+            let expected = Simd::from_array(std::array::from_fn(|i| {
+                if bitmask & (1 << i) != 0 {
+                    T::from_bits(!0)
+                } else {
+                    0.0
+                }
+            }));
+            let actual = Simd::from_bitmask(bitmask as _);
+
+            assert_bit_eq!(actual, expected, dbg!(bitmask));
+        }
+    });
+    for_simd_types!(|T: Integer, N| {
+        for bitmask in fuzz_iter::<u64>() {
+            let expected = Simd::from_array(std::array::from_fn(|i| {
+                if bitmask & (1 << i) != 0 { !0 } else { 0 }
+            }));
+            let actual = Simd::from_bitmask(bitmask as _);
+
+            assert_eq!(actual, expected, dbg!(bitmask));
+        }
+    });
+}
+
+#[test]
 fn test_any() {
     for_simd_types!(|T: Float, N| {
         for mask in fuzz_iter::<[bool; N]>() {
