@@ -480,6 +480,15 @@ macro_rules! impl_simd_float {
         self.is_finite_backend()
       }
 
+      /// Returns a [mask] that checks if each element is subnormal.
+      ///
+      /// [mask]: crate#masks
+      #[inline]
+      #[must_use]
+      pub fn is_subnormal(self) -> Self {
+        self.is_subnormal_backend()
+      }
+
       /// Returns a [mask] that checks if each element has a positive sign,
       /// including `+0.0`, NaNs with positive sign bit and positive infinity.
       ///

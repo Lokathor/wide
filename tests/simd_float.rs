@@ -371,6 +371,24 @@ fn test_is_infinite() {
 }
 
 #[test]
+fn test_is_subnormal() {
+    for_simd_types!(|T: Float, N| {
+        for value in fuzz_iter::<[T; N]>() {
+            let expected = Simd::from_array(value.map(|x| {
+                if x.is_subnormal() {
+                    T::from_bits(!0)
+                } else {
+                    0.0
+                }
+            }));
+            let actual = Simd::from_array(value).is_subnormal();
+
+            assert_bit_eq!(actual, expected, dbg!(value));
+        }
+    });
+}
+
+#[test]
 fn test_round() {
     for_simd_types!(|T: Float, N| {
         let two_pow_mantissa = (1u64 << (T::MANTISSA_DIGITS - 1)) as T;

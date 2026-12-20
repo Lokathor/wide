@@ -469,6 +469,27 @@ impl f32x8 {
     }
 
     #[inline]
+    pub(crate) fn is_subnormal_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512vl"))] {
+            Self(_mm256_castsi256_ps(_mm256_movm_epi32(_mm256_fpclass_ps_mask::<{
+              // 0x01 // QNaN
+              // 0x02 // Positive Zero
+              // 0x04 // Negative Zero
+              // 0x08 // Positive Infinity
+              // 0x10 // Negative Infinity
+              0x20 // Denormal
+              // 0x40 // Negative
+              // 0x80 // SNaN
+            }>(self))))
+          } else {
+            Self::from_bits(self.to_bits() + const { u32x8::splat(!0) }).abs()
+              .simd_lt(const { Self::splat(f32::MIN_POSITIVE.next_down()) })
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn is_sign_positive_backend(self) -> Self {
         const SIGN_MASK: u32x8 = u32x8::splat((-0.0_f32).to_bits());
 
