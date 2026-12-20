@@ -463,7 +463,7 @@ impl f32x8 {
               // 0x20 // Denormal
               // 0x40 // Negative
               // 0x80 // SNaN
-            }>(self))))
+            }>(self.0))))
           } else {
             self.abs().simd_eq(Self::INFINITY)
           }
@@ -483,7 +483,7 @@ impl f32x8 {
               // 0x20 // Denormal
               // 0x40 // Negative
               | 0x80 // SNaN
-            }>(self))))
+            }>(self.0))))
           } else {
             self.abs().simd_lt(Self::INFINITY)
           }
@@ -503,7 +503,7 @@ impl f32x8 {
               0x20 // Denormal
               // 0x40 // Negative
               // 0x80 // SNaN
-            }>(self))))
+            }>(self.0))))
           } else {
             Self::from_bits(self.to_bits() + const { u32x8::splat(!0) }).abs()
               .simd_lt(const { Self::splat(f32::MIN_POSITIVE.next_down()) })
@@ -524,7 +524,7 @@ impl f32x8 {
               | 0x20 // Denormal
               // 0x40 // Negative
               | 0x80 // SNaN
-            }>(self))))
+            }>(self.0))))
           } else {
             Self::from_bits(self.to_bits() | Self::SIGN_MANTISSA_MASK)
               .simd_lt(Self::from_bits(Self::SIGN_MANTISSA_MASK))
