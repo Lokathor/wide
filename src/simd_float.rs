@@ -735,19 +735,23 @@ macro_rules! impl_simd_float {
       /// This returns NaN when *either* argument is NaN or if a combination of
       /// +inf and -inf is provided as arguments.
       ///
-      /// This currently returns a less precise result than
-      #[doc = concat!("[`", stringify!($T), "::midpoint`]")]
-      /// in order to gain performance, but this may change in a future version.
-      ///
-      /// # Non-deterministic
-      ///
-      /// The exact result of this function is non-deterministic. This means it
-      /// can vary by platform, version, and could even differ within the same
-      /// execution from one invocation to the next.
+      /// This function has special handling for both inputs near `MAX`
+      /// (avoiding overflow to infinity) and inputs near subnormals (avoiding
+      /// incorrect rounding). If you do not care about those cases, it is
+      /// faster to use either `(a + b) * 0.5` (which could overflow to
+      /// infinity) or `a * 0.5 + b * 0.5` (which could round subnormals
+      /// incorrectly) instead.
       #[inline]
       #[must_use]
       pub fn midpoint(self, other: Self) -> Self {
-        (self + other) * 0.5
+        // This calculation can overflow, but not underflow
+        let overflowing_result = (self + other) * Self::HALF;
+        // This calculation can underflow, but not overflow
+        let underflowing_result = self * Self::HALF + other * Self::HALF;
+
+        let overflow = overflowing_result.is_infinite();
+
+        overflow.select(underflowing_result, overflowing_result)
       }
 
       /// Raw transmutation to unsigned integer vector.
