@@ -488,7 +488,7 @@ impl f32x16 {
               // 0x80 // SNaN
             }>(self.0))))
           } else {
-            Self::from_bits(self.to_bits() + const { u32x16::splat(!0) }).abs()
+            Self::from_bits(self.to_bits() + u32x16::MAX).abs()
               .simd_lt(const { Self::splat(f32::MIN_POSITIVE.next_down()) })
           }
         }

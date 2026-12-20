@@ -477,7 +477,7 @@ impl f64x4 {
               // 0x80 // SNaN
             }>(self.0))))
           } else {
-            Self::from_bits(self.to_bits() + const { u64x4::splat(!0) }).abs()
+            Self::from_bits(self.to_bits() + u64x4::MAX).abs()
               .simd_lt(const { Self::splat(f64::MIN_POSITIVE.next_down()) })
           }
         }
