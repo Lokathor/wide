@@ -465,6 +465,27 @@ impl f64x8 {
     }
 
     #[inline]
+    pub(crate) fn is_normal_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512f"))] {
+            !Self(_mm512_castsi512_pd(_mm512_movm_epi64(_mm512_fpclass_pd_mask::<{
+              0x01 // QNaN
+              | 0x02 // Positive Zero
+              | 0x04 // Negative Zero
+              | 0x08 // Positive Infinity
+              | 0x10 // Negative Infinity
+              | 0x20 // Denormal
+              // 0x40 // Negative
+              | 0x80 // SNaN
+            }>(self))))
+          } else {
+            Self::from_bits(self.to_bits() | Self::SIGN_MANTISSA_MASK)
+              .simd_lt(Self::from_bits(Self::SIGN_MANTISSA_MASK))
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn is_sign_positive_backend(self) -> Self {
         const SIGN_MASK: u64x8 = u64x8::splat((-0.0_f64).to_bits());
 

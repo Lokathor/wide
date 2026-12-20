@@ -503,6 +503,27 @@ impl f64x2 {
     }
 
     #[inline]
+    pub(crate) fn is_normal_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512vl"))] {
+            !Self(_mm_castsi128_pd(_mm_movm_epi64(_mm_fpclass_pd_mask::<{
+              0x01 // QNaN
+              | 0x02 // Positive Zero
+              | 0x04 // Negative Zero
+              | 0x08 // Positive Infinity
+              | 0x10 // Negative Infinity
+              | 0x20 // Denormal
+              // 0x40 // Negative
+              | 0x80 // SNaN
+            }>(self))))
+          } else {
+            Self::from_bits(self.to_bits() | Self::SIGN_MANTISSA_MASK)
+              .simd_lt(Self::from_bits(Self::SIGN_MANTISSA_MASK))
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn is_sign_positive_backend(self) -> Self {
         pick! {
           // Integer equality is slow without `sse4.1`.
