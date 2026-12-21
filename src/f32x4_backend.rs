@@ -675,7 +675,8 @@ impl f32x4 {
               f32x4_ne(self.0, self.0), // NaN check
             ))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            Self(vmaxnmq_f32(self.0, rhs.0))
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            Self(vmaxnmq_f32(self.turn_nans_quiet().0, rhs.turn_nans_quiet().0))
           } else {
             Self::from_array([
               self.0.arr[0].max(rhs.0.arr[0]),
@@ -728,7 +729,8 @@ impl f32x4 {
               f32x4_ne(self.0, self.0), // NaN check
             ))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            Self(vminnmq_f32(self.0, rhs.0))
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            Self(vminnmq_f32(self.turn_nans_quiet().0, rhs.turn_nans_quiet().0))
           } else {
             Self::from_array([
               self.0.arr[0].min(rhs.0.arr[0]),
@@ -802,7 +804,8 @@ impl f32x4 {
     pub(crate) fn reduce_max_backend(self) -> f32 {
         pick! {
           if #[cfg(all(target_arch = "aarch64", target_feature = "neon"))] {
-            vmaxnmvq_f32(self.0)
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            vmaxnmvq_f32(self.turn_nans_quiet().0)
           } else if #[cfg(any(target_feature = "sse2", target_feature = "simd128"))] {
             let reduce_2 = self.max(self.shuffle_consts::<2, 3, 0, 1>());
             let reduce_1 = reduce_2.max(reduce_2.shuffle_consts::<1, 0, 1, 0>());
@@ -834,7 +837,8 @@ impl f32x4 {
     pub(crate) fn reduce_min_backend(self) -> f32 {
         pick! {
           if #[cfg(all(target_arch = "aarch64", target_feature = "neon"))] {
-            vminnmvq_f32(self.0)
+            // The comparison ignores quiet NaNs, but propagates signaling NaNs.
+            vminnmvq_f32(self.turn_nans_quiet().0)
           } else if #[cfg(any(target_feature = "sse2", target_feature = "simd128"))] {
             let reduce_2 = self.min(self.shuffle_consts::<2, 3, 0, 1>());
             let reduce_1 = reduce_2.min(reduce_2.shuffle_consts::<1, 0, 1, 0>());
@@ -956,14 +960,16 @@ impl f32x4 {
             let base: [f32; 4] = cast(self);
             cast(base.map(|val| val.ceil()))
           } else {
-            let base: [f32; 4] = cast(self);
-            let rounded: [f32; 4] = cast(self.round());
-            cast([
-              if base[0] > rounded[0] { rounded[0] + 1.0 } else { rounded[0] },
-              if base[1] > rounded[1] { rounded[1] + 1.0 } else { rounded[1] },
-              if base[2] > rounded[2] { rounded[2] + 1.0 } else { rounded[2] },
-              if base[3] > rounded[3] { rounded[3] + 1.0 } else { rounded[3] },
-            ])
+            let self_trunc = self.trunc();
+            let lt_self = self_trunc.simd_lt(self).to_bits().cast_signed();
+            // This is a faster way to compute `lt_self.select(0.0, -1.0)`
+            let offset = Self::from_array([
+              lt_self.to_array()[0] as f32,
+              lt_self.to_array()[1] as f32,
+              lt_self.to_array()[2] as f32,
+              lt_self.to_array()[3] as f32,
+            ]);
+            self_trunc - offset
           }
         }
     }
@@ -1030,8 +1036,9 @@ impl f32x4 {
             let mi: __m128i = _mm_cvtps_epi32(self.0);
             let f: f32x4 = f32x4(_mm_cvtepi32_ps(mi));
             let i: i32x4 = cast(mi);
-            let mask: f32x4 = cast(i.simd_eq(i32x4::from(0x80000000_u32 as i32)));
-            mask.select(self, f)
+            let take_self = cast::<_, f32x4>(i.simd_eq(i32x4::from(0x80000000_u32 as i32)))
+              | const { Self::splat(-0.0) };
+            take_self.bitselect(self, f)
           } else if #[cfg(target_feature="simd128")] {
             Self(f32x4_nearest(self.0))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
@@ -1248,7 +1255,7 @@ impl f32x4 {
           if #[cfg(all(target_feature="sse2",target_feature="fma"))] {
             Self(_mm_fnmsub_ps(self.0, a.0, b.0))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
-            Self(vnegq_f32(vfmaq_f32(b.0, self.0, a.0)))
+            Self(vfmsq_f32(vnegq_f32(b.0), self.0, a.0))
           } else if #[cfg(target_feature="relaxed-simd")] {
             Self(f32x4_relaxed_nmadd(self.0, a.0, f32x4_neg(b.0)))
           } else {
@@ -2015,6 +2022,31 @@ impl f32x4 {
 safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl f32x4 {
+    /// If `self` is a signaling NaN, set the quiet bit to `1` to turn it into a
+    /// quiet NaN. If `self` is not NaN, this does nothing.
+    #[cfg(target_arch = "aarch64")]
+    #[inline]
+    fn turn_nans_quiet(self) -> Self {
+      // Use inline assembly because both `self - 0.0` and `vsubq_f32` are
+      // not guaranteed to return QNaNs rather than SNaNs. See:
+      // https://doc.rust-lang.org/std/primitive.f32.html#nan-bit-patterns
+      // https://doc.rust-lang.org/core/arch/index.html#differences-from-pure-hardware-behavior
+
+      let mut result = self.0;
+      let zero = Self::ZERO.0;
+      // SAFETY: The full explanation would be too long, so see:
+      // https://doc.rust-lang.org/stable/reference/inline-assembly.html#rules-for-inline-assembly
+      unsafe {
+        core::arch::asm!(
+          "fsub {result:v}.4s, {result:v}.4s, {zero:v}.4s",
+          result = inout(vreg) result,
+          zero = in(vreg) zero,
+          options(pure, nomem, nostack),
+        );
+      }
+      Self(result)
+    }
+
     #[inline]
     fn vm_pow2n(self) -> Self {
         const_f32_as_f32x4!(pow2_23, 8388608.0);
