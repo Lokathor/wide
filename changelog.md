@@ -12,6 +12,9 @@
 * [#429](https://github.com/Lokathor/wide/pull/429): Add SIMD float functions
   `is_subnormal` and `is_normal`
 
+* [#430](https://github.com/Lokathor/wide/pull/430): Add general-SIMD function
+  `from_bitmask`
+
 ### Changed
 
 * [#428](https://github.com/Lokathor/wide/pull/428): **Performance Regression**.

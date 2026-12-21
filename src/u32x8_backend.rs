@@ -106,6 +106,22 @@ impl u32x8 {
     }
 
     #[inline]
+    pub(crate) fn from_bitmask_backend(bitmask: u32) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512vl"))] {
+            Self(_mm256_movm_epi32(bitmask as u8))
+          } else if #[cfg(target_feature = "avx2")] {
+            const LANE_BITS: u32x8 = u32x8::from_array(
+              [1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 7],
+            );
+            (Self::splat(bitmask) & LANE_BITS).simd_ne(Self::ZERO)
+          } else {
+            cast([u32x4::from_bitmask(bitmask), u32x4::from_bitmask(bitmask >> 4)])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn any_backend(self) -> bool {
         pick! {
           if #[cfg(target_feature="avx2")] {

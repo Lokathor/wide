@@ -965,6 +965,21 @@ macro_rules! define_simd {
         self.to_bitmask_backend()
       }
 
+      /// Creates a [mask] from a bitmask, where each element of the result is
+      /// `true` if the corresponding bit of `bitmask` is one or `false` if the
+      /// corresponding bit of `bitmask` is zero.
+      ///
+      /// Each bit of `bitmask` corresponds to an element of the result. The
+      /// least significant bit corresponds to the lowest element. Remaining
+      /// bits are ignored.
+      ///
+      /// [mask]: crate#masks
+      #[inline]
+      #[must_use]
+      pub fn from_bitmask(bitmask: $Bitmask) -> Self {
+        Self::from_bitmask_backend(bitmask)
+      }
+
       /// Returns `true` if any element of `self` is true.
       ///
       /// This function assumes `self` is a [mask], meaning each element is
@@ -1230,6 +1245,11 @@ macro_rules! simd_backend_float_autofill {
         }
 
         #[inline]
+        fn from_bitmask_backend(bitmask: $Bitmask) -> Self {
+            Self::from_bits($UnsignedSimd::from_bitmask(bitmask))
+        }
+
+        #[inline]
         fn shuffle_backend(self, indices: $UnsignedSimd) -> Self {
             Self::from_bits(self.to_bits().shuffle(indices))
         }
@@ -1337,6 +1357,11 @@ macro_rules! simd_backend_signed_autofill {
         #[inline]
         fn to_bitmask_backend(self) -> $Bitmask {
             self.cast_unsigned().to_bitmask()
+        }
+
+        #[inline]
+        fn from_bitmask_backend(bitmask: $Bitmask) -> Self {
+            $UnsignedSimd::from_bitmask(bitmask).cast_signed()
         }
 
         #[inline]
