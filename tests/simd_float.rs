@@ -1070,29 +1070,10 @@ fn test_recip_sqrt() {
 fn test_sqrt() {
     for_simd_types!(|T: Float, N| {
         for value in fuzz_iter::<[T; N]>() {
-            let expected = value.map(T::sqrt);
-            let actual = Simd::from_array(value).sqrt().to_array();
+            let expected = Simd::from_array(value.map(T::sqrt));
+            let actual = Simd::from_array(value).sqrt();
 
-            for ((expected, actual), value) in expected.into_iter().zip(actual).zip(value) {
-                // TODO(bug): `software_sqrt` returns an imprecise result for
-                // extremely low `f64` ranges. This should be fixed, because `sqrt`
-                // is meant to be platform-deterministic and always return the
-                // precise result.
-                if Unsigned::BITS == 64
-                    && !cfg!(any(
-                        target_feature = "sse2",
-                        target_arch = "aarch64",
-                        target_feature = "simd128"
-                    ))
-                    && expected.abs() < 1e-100
-                    && actual.abs() < 1e-100
-                    && expected.is_sign_negative() == actual.is_sign_negative()
-                {
-                    continue;
-                }
-
-                assert_float_eq!(actual, expected, dbg!(value));
-            }
+            assert_float_eq!(actual, expected, dbg!(value));
         }
     });
 }
