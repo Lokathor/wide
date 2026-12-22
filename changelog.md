@@ -49,6 +49,10 @@
 * [#415](https://github.com/Lokathor/wide/pull/415): Avoid premature overflow in
   `sinh` and `cosh` for large finite `f32x*` and `f64x*` inputs
 
+* [#431](https://github.com/Lokathor/wide/pull/431): Fix `f64xN::sqrt` returning
+  imprecise results for subnormal inputs when there is no `sse2`, `neon` nor
+  `simd128` and the `std` feature is disabled
+
 * [#425](https://github.com/Lokathor/wide/pull/425): Fix float `max`, `min`,
   `reduce_max` and `reduce_min` propagating signaling NaNs instead of ignoring
   them on `aarch64` targets
