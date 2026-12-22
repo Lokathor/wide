@@ -900,7 +900,7 @@ pub fn software_sqrt(x: f64) -> f64 {
                 i += 1;
             }
             m -= i - 1;
-            ix0 |= (ix1.0 >> (31 - i)) as i32;
+            ix0 |= (ix1.0 >> (32 - i)) as i32;
             ix1 <<= i as usize;
         }
         // un-bias exponent
