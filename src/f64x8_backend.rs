@@ -1055,58 +1055,6 @@ impl f64x8 {
         result
     }
 
-    #[inline(always)]
-    fn ln_poly(x1: Self, e: Self) -> Self {
-        const_f64_as_f64x8!(HALF, 0.5);
-        const_f64_as_f64x8!(P0, 7.70838733755885391666E0);
-        const_f64_as_f64x8!(P1, 1.79368678507819816313E1);
-        const_f64_as_f64x8!(P2, 1.44989225341610930846E1);
-        const_f64_as_f64x8!(P3, 4.70579119878881725854E0);
-        const_f64_as_f64x8!(P4, 4.97494994976747001425E-1);
-        const_f64_as_f64x8!(P5, 1.01875663804580931796E-4);
-
-        const_f64_as_f64x8!(Q0, 2.31251620126765340583E1);
-        const_f64_as_f64x8!(Q1, 7.11544750618563894466E1);
-        const_f64_as_f64x8!(Q2, 8.29875266912776603211E1);
-        const_f64_as_f64x8!(Q3, 4.52279145837532221105E1);
-        const_f64_as_f64x8!(Q4, 1.12873587189167450590E1);
-        // LN2F_HI/LO from fdlibm (Freely Distributable LIBM)
-        // Sun Microsystems, Inc. https://www.netlib.org/fdlibm/
-        // e_log.c: bit-exact double-double decomposition of ln(2) for f64.
-        // Replaced the original f32-literals (0.693359375, -2.12194440e-4)
-        // which had ~10 significant digits, causing ~630 ULP error in f64 ln.
-        const_f64_as_f64x8!(LN2F_HI, f64::from_bits(0x3FE62E42FEE00000));
-        const_f64_as_f64x8!(LN2F_LO, f64::from_bits(0x3DEA39EF35793C76));
-        const_f64_as_f64x8!(VM_SQRT2, 1.414213562373095048801);
-
-        let x = Self::fraction_2(x1);
-        let mask = x.simd_gt(VM_SQRT2 * HALF);
-        let x = (!mask).select(x + x, x);
-        let fe = mask.select(e + Self::ONE, e);
-        let x = x - Self::ONE;
-        let px = polynomial_5!(x, P0, P1, P2, P3, P4, P5);
-        let x2 = x * x;
-        let px = x2 * x * px;
-        let qx = polynomial_5n!(x, Q0, Q1, Q2, Q3, Q4);
-        let res = px / qx;
-        let res = fe.mul_add(LN2F_LO, res);
-        let res = res + x2.mul_neg_add(HALF, x);
-        fe.mul_add(LN2F_HI, res)
-    }
-
-    // Keep out-of-line on AArch64 NEON too: 512-bit types span 4 NEON registers
-    // and inlining the slow path regresses the hot path via register pressure.
-    #[cold]
-    #[inline(never)]
-    fn ln_subnormal_slow(self, is_pos_sub: Self) -> Self {
-        const_f64_as_f64x8!(SUBN_EXP_SHIFT, 1022.0);
-        // Normalize positive subnormals by 2^1022 without FP denormal arithmetic:
-        // for 0 < u <= 0x000f_ffff_ffff_ffff, f64::from_bits(u | 0x3FF0_0000_0000_0000) - 1.0 == x * 2^1022.
-        let sub_bits = cast::<_, u64x8>(is_pos_sub.select(self, Self::ZERO));
-        let x1 = cast::<_, Self>(sub_bits | u64x8::splat(0x3FF0_0000_0000_0000)) - Self::ONE;
-        Self::ln_poly(x1, Self::exponent(x1) - SUBN_EXP_SHIFT)
-    }
-
     #[inline]
     pub(crate) fn ln_backend(self) -> Self {
         let res = Self::ln_poly(self, Self::exponent(self));
@@ -1895,6 +1843,59 @@ impl f64x8 {
     fn nan_pow() -> Self {
         cast::<_, f64x8>(i64x8::splat(0x7FF8000000000000 | 0x101 << 29))
     }
+
+    #[inline(always)]
+    fn ln_poly(x1: Self, e: Self) -> Self {
+        const_f64_as_f64x8!(HALF, 0.5);
+        const_f64_as_f64x8!(P0, 7.70838733755885391666E0);
+        const_f64_as_f64x8!(P1, 1.79368678507819816313E1);
+        const_f64_as_f64x8!(P2, 1.44989225341610930846E1);
+        const_f64_as_f64x8!(P3, 4.70579119878881725854E0);
+        const_f64_as_f64x8!(P4, 4.97494994976747001425E-1);
+        const_f64_as_f64x8!(P5, 1.01875663804580931796E-4);
+
+        const_f64_as_f64x8!(Q0, 2.31251620126765340583E1);
+        const_f64_as_f64x8!(Q1, 7.11544750618563894466E1);
+        const_f64_as_f64x8!(Q2, 8.29875266912776603211E1);
+        const_f64_as_f64x8!(Q3, 4.52279145837532221105E1);
+        const_f64_as_f64x8!(Q4, 1.12873587189167450590E1);
+        // LN2F_HI/LO from fdlibm (Freely Distributable LIBM)
+        // Sun Microsystems, Inc. https://www.netlib.org/fdlibm/
+        // e_log.c: bit-exact double-double decomposition of ln(2) for f64.
+        // Replaced the original f32-literals (0.693359375, -2.12194440e-4)
+        // which had ~10 significant digits, causing ~630 ULP error in f64 ln.
+        const_f64_as_f64x8!(LN2F_HI, f64::from_bits(0x3FE62E42FEE00000));
+        const_f64_as_f64x8!(LN2F_LO, f64::from_bits(0x3DEA39EF35793C76));
+        const_f64_as_f64x8!(VM_SQRT2, 1.414213562373095048801);
+
+        let x = Self::fraction_2(x1);
+        let mask = x.simd_gt(VM_SQRT2 * HALF);
+        let x = (!mask).select(x + x, x);
+        let fe = mask.select(e + Self::ONE, e);
+        let x = x - Self::ONE;
+        let px = polynomial_5!(x, P0, P1, P2, P3, P4, P5);
+        let x2 = x * x;
+        let px = x2 * x * px;
+        let qx = polynomial_5n!(x, Q0, Q1, Q2, Q3, Q4);
+        let res = px / qx;
+        let res = fe.mul_add(LN2F_LO, res);
+        let res = res + x2.mul_neg_add(HALF, x);
+        fe.mul_add(LN2F_HI, res)
+    }
+
+    // Keep out-of-line on AArch64 NEON too: 512-bit types span 4 NEON registers
+    // and inlining the slow path regresses the hot path via register pressure.
+    #[cold]
+    #[inline(never)]
+    fn ln_subnormal_slow(self, is_pos_sub: Self) -> Self {
+        const_f64_as_f64x8!(SUBN_EXP_SHIFT, 1022.0);
+        // Normalize positive subnormals by 2^1022 without FP denormal arithmetic:
+        // for 0 < u <= 0x000f_ffff_ffff_ffff, f64::from_bits(u | 0x3FF0_0000_0000_0000) - 1.0 == x * 2^1022.
+        let sub_bits = cast::<_, u64x8>(self & is_pos_sub);
+        let x1 = cast::<_, Self>(sub_bits | u64x8::splat(0x3FF0_0000_0000_0000)) - Self::ONE;
+        Self::ln_poly(x1, Self::exponent(x1) - SUBN_EXP_SHIFT)
+    }
+
 
     #[inline]
     pub(crate) fn from_i32x8_backend(v: i32x8) -> Self {

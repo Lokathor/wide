@@ -1068,47 +1068,6 @@ impl f32x16 {
         result
     }
 
-    #[inline(always)]
-    fn ln_poly(x1: Self, e: Self) -> Self {
-        const_f32_as_f32x16!(HALF, 0.5);
-        const_f32_as_f32x16!(P0, 3.3333331174E-1);
-        const_f32_as_f32x16!(P1, -2.4999993993E-1);
-        const_f32_as_f32x16!(P2, 2.0000714765E-1);
-        const_f32_as_f32x16!(P3, -1.6668057665E-1);
-        const_f32_as_f32x16!(P4, 1.4249322787E-1);
-        const_f32_as_f32x16!(P5, -1.2420140846E-1);
-        const_f32_as_f32x16!(P6, 1.1676998740E-1);
-        const_f32_as_f32x16!(P7, -1.1514610310E-1);
-        const_f32_as_f32x16!(P8, 7.0376836292E-2);
-        const_f32_as_f32x16!(LN2F_HI, 0.693359375);
-        const_f32_as_f32x16!(LN2F_LO, -2.12194440e-4);
-
-        let x = Self::fraction_2(x1);
-        let mask = x.simd_gt(Self::SQRT_2 * HALF);
-        let x = (!mask).select(x + x, x);
-        let fe = mask.select(e + Self::ONE, e);
-        let x = x - Self::ONE;
-        let res = polynomial_8!(x, P0, P1, P2, P3, P4, P5, P6, P7, P8);
-        let x2 = x * x;
-        let res = x2 * x * res;
-        let res = fe.mul_add(LN2F_LO, res);
-        let res = res + x2.mul_neg_add(HALF, x);
-        fe.mul_add(LN2F_HI, res)
-    }
-
-    // Keep out-of-line on AArch64 NEON too: 512-bit types span 4 NEON registers
-    // and inlining the slow path regresses the hot path via register pressure.
-    #[cold]
-    #[inline(never)]
-    fn ln_subnormal_slow(self, is_pos_sub: Self) -> Self {
-        const_f32_as_f32x16!(SUBN_EXP_SHIFT, 126.0);
-        // Normalize positive subnormals by 2^126 without FP denormal arithmetic:
-        // for 0 < u <= 0x007f_ffff, f32::from_bits(u | 0x3F80_0000) - 1.0 == x * 2^126 exactly.
-        let sub_bits = cast::<_, u32x16>(is_pos_sub.select(self, Self::ZERO));
-        let x1 = cast::<_, Self>(sub_bits | u32x16::splat(0x3F80_0000)) - Self::ONE;
-        Self::ln_poly(x1, Self::exponent(x1) - SUBN_EXP_SHIFT)
-    }
-
     #[inline]
     pub(crate) fn ln_backend(self) -> Self {
         let res = Self::ln_poly(self, Self::exponent(self));
@@ -1665,6 +1624,48 @@ impl f32x16 {
     fn nan_pow() -> Self {
         cast::<_, f32x16>(i32x16::splat(0x7FC00000 | 0x101 & 0x003FFFFF))
     }
+
+    #[inline(always)]
+    fn ln_poly(x1: Self, e: Self) -> Self {
+        const_f32_as_f32x16!(HALF, 0.5);
+        const_f32_as_f32x16!(P0, 3.3333331174E-1);
+        const_f32_as_f32x16!(P1, -2.4999993993E-1);
+        const_f32_as_f32x16!(P2, 2.0000714765E-1);
+        const_f32_as_f32x16!(P3, -1.6668057665E-1);
+        const_f32_as_f32x16!(P4, 1.4249322787E-1);
+        const_f32_as_f32x16!(P5, -1.2420140846E-1);
+        const_f32_as_f32x16!(P6, 1.1676998740E-1);
+        const_f32_as_f32x16!(P7, -1.1514610310E-1);
+        const_f32_as_f32x16!(P8, 7.0376836292E-2);
+        const_f32_as_f32x16!(LN2F_HI, 0.693359375);
+        const_f32_as_f32x16!(LN2F_LO, -2.12194440e-4);
+
+        let x = Self::fraction_2(x1);
+        let mask = x.simd_gt(Self::SQRT_2 * HALF);
+        let x = (!mask).select(x + x, x);
+        let fe = mask.select(e + Self::ONE, e);
+        let x = x - Self::ONE;
+        let res = polynomial_8!(x, P0, P1, P2, P3, P4, P5, P6, P7, P8);
+        let x2 = x * x;
+        let res = x2 * x * res;
+        let res = fe.mul_add(LN2F_LO, res);
+        let res = res + x2.mul_neg_add(HALF, x);
+        fe.mul_add(LN2F_HI, res)
+    }
+
+    // Keep out-of-line on AArch64 NEON too: 512-bit types span 4 NEON registers
+    // and inlining the slow path regresses the hot path via register pressure.
+    #[cold]
+    #[inline(never)]
+    fn ln_subnormal_slow(self, is_pos_sub: Self) -> Self {
+        const_f32_as_f32x16!(SUBN_EXP_SHIFT, 126.0);
+        // Normalize positive subnormals by 2^126 without FP denormal arithmetic:
+        // for 0 < u <= 0x007f_ffff, f32::from_bits(u | 0x3F80_0000) - 1.0 == x * 2^126 exactly.
+        let sub_bits = cast::<_, u32x16>(self & is_pos_sub);
+        let x1 = cast::<_, Self>(sub_bits | u32x16::splat(0x3F80_0000)) - Self::ONE;
+        Self::ln_poly(x1, Self::exponent(x1) - SUBN_EXP_SHIFT)
+    }
+
 
     #[inline]
     pub(crate) fn from_i32x16_backend(v: i32x16) -> Self {
