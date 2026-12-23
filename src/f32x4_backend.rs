@@ -1506,51 +1506,29 @@ impl f32x4 {
 
     #[inline]
     pub(crate) fn ln_backend(self) -> Self {
-        const_f32_as_f32x4!(HALF, 0.5);
-        const_f32_as_f32x4!(P0, 3.3333331174E-1);
-        const_f32_as_f32x4!(P1, -2.4999993993E-1);
-        const_f32_as_f32x4!(P2, 2.0000714765E-1);
-        const_f32_as_f32x4!(P3, -1.6668057665E-1);
-        const_f32_as_f32x4!(P4, 1.4249322787E-1);
-        const_f32_as_f32x4!(P5, -1.2420140846E-1);
-        const_f32_as_f32x4!(P6, 1.1676998740E-1);
-        const_f32_as_f32x4!(P7, -1.1514610310E-1);
-        const_f32_as_f32x4!(P8, 7.0376836292E-2);
-        const_f32_as_f32x4!(LN2F_HI, 0.693359375);
-        const_f32_as_f32x4!(LN2F_LO, -2.12194440e-4);
-        const_f32_as_f32x4!(VM_SMALLEST_NORMAL, 1.17549435E-38);
-
-        let x1 = self;
-        let x = Self::fraction_2(x1);
-        let e = Self::exponent(x1);
-        let mask = x.simd_gt(Self::SQRT_2 * HALF);
-        let x = (!mask).select(x + x, x);
-        let fe = mask.select(e + Self::ONE, e);
-        let x = x - Self::ONE;
-        let res = polynomial_8!(x, P0, P1, P2, P3, P4, P5, P6, P7, P8);
-        let x2 = x * x;
-        let res = x2 * x * res;
-        let res = fe.mul_add(LN2F_LO, res);
-        let res = res + x2.mul_neg_add(HALF, x);
-        let res = fe.mul_add(LN2F_HI, res);
-        let overflow = !self.is_finite();
-        let underflow = x1.simd_lt(VM_SMALLEST_NORMAL);
-        let mask = overflow | underflow;
-        if !mask.any() {
-            res
-        } else {
-            let is_zero = self.is_zero_or_subnormal();
-            let res = underflow.select(Self::nan_log(), res);
-            // Note: is_zero_or_subnormal() lumps subnormals (exponent==0) with zero.
-            // Both get -Inf here. True subnormal inputs (~1.4e-45..1.175e-38) should
-            // produce a finite negative result, but are vanishingly rare in
-            // practice.
-            let res = is_zero.select(-Self::infinity(), res);
-            let res = overflow.select(self, res);
-            // This must come *after* overflow.blend to overwrite ln(-∞) = -∞ to NaN
-            let res = (!self.is_finite() & self.is_sign_negative()).select(Self::nan_log(), res);
-            res
+        let res = Self::ln_poly(self, Self::exponent(self));
+        // Positive normal f32 bit patterns are 0x0080_0000..=0x7F7F_FFFF.
+        // Adding 0x7F80_0000 wraps them to i32::MIN..=-0x0100_0001; all other
+        // inputs (zeros, subnormals, negatives, infinities, NaNs) are > -0x0100_0001.
+        let bits = cast::<_, i32x4>(self);
+        let shifted = bits + i32x4::splat(0x7F80_0000);
+        let out_of_range = shifted.simd_gt(i32x4::splat(-0x0100_0001));
+        if !out_of_range.any() {
+            return res;
         }
+        let is_pos_sub = cast::<_, Self>(bits.simd_gt(i32x4::ZERO) & bits.simd_lt(i32x4::splat(0x0080_0000)));
+        let res = if is_pos_sub.any() {
+            is_pos_sub.select(self.ln_subnormal_slow(is_pos_sub), res)
+        } else {
+            res
+        };
+        let inf = Self::infinity();
+        // Map all negative numbers (finite negatives, negative subnormals, -inf)
+        // to all-1s NaN while preserving +-0.0, positive lanes, +inf, and NaN.
+        let x = self | self.simd_lt(Self::ZERO);
+        let res = x.simd_eq(Self::ZERO).select(-inf, res);
+        // x < +inf holds for +normal, +subnormal, and +-0.0; +inf and all NaNs take x.
+        x.simd_lt(inf).select(res, x)
     }
 
     #[inline]
@@ -2101,13 +2079,53 @@ impl f32x4 {
         cast::<_, f32x4>(i32x4::splat(0x7F800000))
     }
     #[inline]
-    fn nan_log() -> Self {
-        cast::<_, f32x4>(i32x4::splat(0x7FC00000 | 0x101 & 0x003FFFFF))
-    }
-    #[inline]
     fn nan_pow() -> Self {
         cast::<_, f32x4>(i32x4::splat(0x7FC00000 | 0x101 & 0x003FFFFF))
     }
+
+    #[inline(always)]
+    fn ln_poly(x1: Self, e: Self) -> Self {
+        const_f32_as_f32x4!(HALF, 0.5);
+        const_f32_as_f32x4!(P0, 3.3333331174E-1);
+        const_f32_as_f32x4!(P1, -2.4999993993E-1);
+        const_f32_as_f32x4!(P2, 2.0000714765E-1);
+        const_f32_as_f32x4!(P3, -1.6668057665E-1);
+        const_f32_as_f32x4!(P4, 1.4249322787E-1);
+        const_f32_as_f32x4!(P5, -1.2420140846E-1);
+        const_f32_as_f32x4!(P6, 1.1676998740E-1);
+        const_f32_as_f32x4!(P7, -1.1514610310E-1);
+        const_f32_as_f32x4!(P8, 7.0376836292E-2);
+        const_f32_as_f32x4!(LN2F_HI, 0.693359375);
+        const_f32_as_f32x4!(LN2F_LO, -2.12194440e-4);
+
+        let x = Self::fraction_2(x1);
+        let mask = x.simd_gt(Self::SQRT_2 * HALF);
+        let x = (!mask).select(x + x, x);
+        let fe = mask.select(e + Self::ONE, e);
+        let x = x - Self::ONE;
+        let res = polynomial_8!(x, P0, P1, P2, P3, P4, P5, P6, P7, P8);
+        let x2 = x * x;
+        let res = x2 * x * res;
+        let res = fe.mul_add(LN2F_LO, res);
+        let res = res + x2.mul_neg_add(HALF, x);
+        fe.mul_add(LN2F_HI, res)
+    }
+
+    #[cfg_attr(
+        not(all(target_arch = "aarch64", target_feature = "neon")),
+        cold,
+        inline(never)
+    )]
+    #[cfg_attr(all(target_arch = "aarch64", target_feature = "neon"), inline(always))]
+    fn ln_subnormal_slow(self, is_pos_sub: Self) -> Self {
+        const_f32_as_f32x4!(SUBN_EXP_SHIFT, 126.0);
+        // Normalize positive subnormals by 2^126 without FP denormal arithmetic:
+        // for 0 < u <= 0x007f_ffff, f32::from_bits(u | 0x3F80_0000) - 1.0 == x * 2^126 exactly.
+        let sub_bits = cast::<_, u32x4>(self & is_pos_sub);
+        let x1 = cast::<_, Self>(sub_bits | u32x4::splat(0x3F80_0000)) - Self::ONE;
+        Self::ln_poly(x1, Self::exponent(x1) - SUBN_EXP_SHIFT)
+    }
+
 
     #[inline]
     #[allow(dead_code)]

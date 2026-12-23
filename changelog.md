@@ -46,6 +46,9 @@
 
 ### Fixed
 
+* [#417](https://github.com/Lokathor/wide/pull/417): Fix subnormal handling in
+  `ln`, `log2`, and `log10` for `f32x*` and `f64x*` inputs
+
 * [#415](https://github.com/Lokathor/wide/pull/415): Avoid premature overflow in
   `sinh` and `cosh` for large finite `f32x*` and `f64x*` inputs
 
