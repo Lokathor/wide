@@ -15,6 +15,9 @@
 * [#430](https://github.com/Lokathor/wide/pull/430): Add general-SIMD function
   `from_bitmask`
 
+* [#413](https://github.com/Lokathor/wide/pull/413): Add the Nightly-only
+  `nightly_wasm64` cargo feature to support `wasm64` with `simd128`
+
 ### Changed
 
 * [#428](https://github.com/Lokathor/wide/pull/428): **Performance Regression**.
@@ -76,9 +79,6 @@
   MSRV (Minimum Supported Rust Version) from `1.89` to `1.90`
 
 ### Added
-
-* [#413](https://github.com/Lokathor/wide/pull/413): Add the Nightly-only
-  `nightly_wasm64` cargo feature to support `wasm64` with `simd128`
 
 * [#332](https://github.com/Lokathor/wide/pull/332): Add `replace_const` and
   `extract_const` functions
