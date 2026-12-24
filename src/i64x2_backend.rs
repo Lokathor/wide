@@ -18,6 +18,13 @@ pick! {
 
 safe_target_feature! {
 // Backend of general-SIMD functions.
+//
+// It is important that only backends of public functions from `src/simd.rs` are
+// placed in this `impl` block (no unrelated items such as helper functions),
+// because on the `generics` branch which cannot be merged until Rust
+// `v1.102.0`, this `impl` block turns into a trait implementation of a
+// `SimdBackend` trait, meaning unrelated items result in a compile error.
+// There should be a utilities `impl` block at the bottom of the file.
 impl i64x2 {
     #[inline]
     pub(crate) fn simd_lt_backend(self, rhs: Self) -> Self {
@@ -104,6 +111,14 @@ impl i64x2 {
 
 safe_target_feature! {
 // Backend of SIMD integer functions.
+//
+// It is important that only backends of public functions from
+// `src/simd_integer.rs` are placed in this `impl` block (no unrelated items
+// such as helper functions), because on the `generics` branch which cannot be
+// merged until Rust `v1.102.0`, this `impl` block turns into a trait
+// implementation of a `SimdIntegerBackend` trait, meaning unrelated items
+// result in a compile error. There should be a utilities `impl` block at the
+// bottom of the file.
 impl i64x2 {
     #[inline]
     pub(crate) fn shr_backend(self, rhs: u64x2) -> Self {
@@ -309,6 +324,13 @@ impl i64x2 {
 
 safe_target_feature! {
 // Backend of SIMD signed integer functions.
+//
+// It is important that only backends of public functions from
+// `src/simd_signed.rs` are placed in this `impl` block (no unrelated items such
+// as helper functions), because on the `generics` branch which cannot be merged
+// until Rust `v1.102.0`, this `impl` block turns into a trait implementation of
+// a `SimdSignedBackend` trait, meaning unrelated items result in a compile
+// error. There should be a utilities `impl` block at the bottom of the file.
 impl i64x2 {
     #[inline]
     pub(crate) fn abs_backend(self) -> Self {
