@@ -158,15 +158,8 @@ impl u32x4 {
           } else if #[cfg(target_feature="simd128")] {
             u32x4_bitmask(self.0) as u32
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            // set all to 1 if top bit is set, else 0
-            let masked = vcltq_s32(self.cast_signed().0, vdupq_n_s32(0));
-
-            // select the right bit out of each lane
-            let selectbit = Self::from_array([1, 2, 4, 8]).0;
-            let r = vandq_u32(masked, selectbit);
-
-            // horizontally add the 32-bit lanes
-            vaddvq_u32(r) as u32
+            // select the right bit out of each lane, then combine them
+            (self & Self::LANE_BITS).reduce_add()
           } else {
             self.0.arr[0] >> 31 |
             self.0.arr[1] >> 31 << 1 |
@@ -182,11 +175,9 @@ impl u32x4 {
           if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512vl"))] {
             Self(_mm_movm_epi32(bitmask as u8))
           } else if #[cfg(target_arch = "aarch64")] {
-            const LANE_BITS: u32x4 = u32x4::from_array([1 << 0, 1 << 1, 1 << 2, 1 << 3]);
-            Self(vtstq_u32(vdupq_n_u32(bitmask), LANE_BITS.0))
+            Self(vtstq_u32(vdupq_n_u32(bitmask), Self::LANE_BITS.0))
           } else {
-            const LANE_BITS: u32x4 = u32x4::from_array([1 << 0, 1 << 1, 1 << 2, 1 << 3]);
-            (Self::splat(bitmask) & LANE_BITS).simd_ne(Self::ZERO)
+            (Self::splat(bitmask) & Self::LANE_BITS).simd_ne(Self::ZERO)
           }
         }
     }
@@ -669,6 +660,8 @@ impl u32x4 {
             let hi32  = _mm_shuffle_epi32::<0b10_11_00_01>(sum64);    // Swap the low two elements
             let sum32 = _mm_add_epi32(sum64, hi32);
             _mm_cvtsi128_si32(sum32).cast_unsigned()
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            vaddvq_u32(self.0)
           } else {
             let arr: [u32; 4] = cast(self);
             arr[0].wrapping_add(arr[1]).wrapping_add(
@@ -1386,4 +1379,10 @@ impl u32x4 {
         cast::<u32x4, u8x16>(base | WITHIN_LANE)
     }
 }
+}
+
+impl u32x4 {
+    /// The bit of each lane in a bitmask.
+    #[allow(dead_code)]
+    pub(crate) const LANE_BITS: Self = Self::from_array([1 << 0, 1 << 1, 1 << 2, 1 << 3]);
 }

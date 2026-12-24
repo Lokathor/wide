@@ -151,7 +151,10 @@ impl f32x16 {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             _mm512_movepi32_mask(_mm512_castps_si512(self.0)) as u32
-          } else if #[cfg(target_feature="simd128")] {
+          } else if #[cfg(any(
+            all(target_feature = "neon", target_arch = "aarch64"),
+            target_feature="simd128",
+          ))] {
             cast::<f32x16, u32x16>(self).to_bitmask()
           } else {
             let [self_lo, self_hi] = cast::<f32x16, [f32x8; 2]>(self);

@@ -181,15 +181,8 @@ impl u16x8 {
           } else if #[cfg(target_feature="simd128")] {
             u16x8_bitmask(self.0) as u32
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            // set all to 1 if top bit is set, else 0
-            let masked = vcltzq_s16(self.cast_signed().0);
-
-            // select the right bit out of each lane
-            let selectbit = Self::from_array([1, 2, 4, 8, 16, 32, 64, 128]).0;
-            let r = vandq_u16(masked, selectbit);
-
-            // horizontally add the 16-bit lanes
-            vaddvq_u16(r) as u32
+            // select the right bit out of each lane, then combine them
+            (self & Self::LANE_BITS).reduce_add() as u32
            } else {
             ((self.0.arr[0].cast_signed() < 0) as u32) |
             ((self.0.arr[1].cast_signed() < 0) as u32) << 1 |
@@ -209,15 +202,9 @@ impl u16x8 {
           if #[cfg(all(target_feature = "avx512bw", target_feature = "avx512vl"))] {
             Self(_mm_movm_epi16(bitmask as u8))
           } else if #[cfg(target_arch = "aarch64")] {
-            const LANE_BITS: u16x8 = u16x8::from_array(
-              [1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 7],
-            );
-            Self(vtstq_u16(vdupq_n_u16(bitmask as u16), LANE_BITS.0))
+            Self(vtstq_u16(vdupq_n_u16(bitmask as u16), Self::LANE_BITS.0))
           } else {
-            const LANE_BITS: u16x8 = u16x8::from_array(
-              [1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 7],
-            );
-            (Self::splat(bitmask as u16) & LANE_BITS).simd_ne(Self::ZERO)
+            (Self::splat(bitmask as u16) & Self::LANE_BITS).simd_ne(Self::ZERO)
           }
         }
     }
@@ -1525,4 +1512,19 @@ impl u16x8 {
         cast::<u16x8, u8x16>(base | WITHIN_LANE)
     }
 }
+}
+
+impl u16x8 {
+    /// The bit of each lane in a bitmask.
+    #[allow(dead_code)]
+    pub(crate) const LANE_BITS: Self = Self::from_array([
+        1 << 0,
+        1 << 1,
+        1 << 2,
+        1 << 3,
+        1 << 4,
+        1 << 5,
+        1 << 6,
+        1 << 7,
+    ]);
 }

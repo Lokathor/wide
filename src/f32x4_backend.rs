@@ -169,15 +169,7 @@ impl f32x4 {
           } else if #[cfg(target_feature="simd128")] {
             u32x4_bitmask(self.0) as u32
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            // set all to 1 if top bit is set, else 0
-            let masked = vcltq_s32( vreinterpretq_s32_f32(self.0), vdupq_n_s32(0));
-
-            // select the right bit out of each lane
-            let selectbit = u32x4::from_array([1, 2, 4, 8]).0;
-            let r = vandq_u32(masked, selectbit);
-
-            // horizontally add the 16-bit lanes
-            vaddvq_u32(r) as u32
+            self.to_bits().to_bitmask()
           } else {
             (((self.0.arr[0].to_bits() as i32) < 0) as u32) |
             (((self.0.arr[1].to_bits() as i32) < 0) as u32) << 1 |

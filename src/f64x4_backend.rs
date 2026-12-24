@@ -126,7 +126,10 @@ impl f64x4 {
         pick! {
           if #[cfg(target_feature="avx")] {
             _mm256_movemask_pd(self.0) as u32
-          } else if #[cfg(target_feature="simd128")] {
+          } else if #[cfg(any(
+            all(target_feature = "neon", target_arch = "aarch64"),
+            target_feature="simd128",
+          ))] {
             cast::<f64x4, u64x4>(self).to_bitmask()
           } else {
             (self.0.hi.to_bitmask() << 2) | self.0.lo.to_bitmask()

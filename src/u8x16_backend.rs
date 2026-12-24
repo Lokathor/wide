@@ -261,23 +261,12 @@ impl u8x16 {
           } else if #[cfg(target_feature="simd128")] {
             u8x16_bitmask(self.0) as u32
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            // set all to 1 if top bit is set, else 0
-            let masked = vcltzq_s8(self.cast_signed().0);
-
-            // select the right bit out of each lane
-            let selectbit = Self::from_array([
-              1u8, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128,
-            ]).0;
-            let out = vandq_u8(masked, selectbit);
-
-            // interleave the lanes so that a 16-bit sum accumulates the bits in the right order
-            let table = Self::from_array([
-              0u8, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15,
-            ]).0;
-            let r = vqtbl1q_u8(out, table);
-
-            // horizontally add the 16-bit lanes
-            vaddvq_u16(vreinterpretq_u16_u8(r)) as u32
+            // as in `u8x64`, but with only the low 16 bits to extract
+            let mut sums = self & Self::LANE_BITS;
+            for _ in 0..3 {
+              sums = sums.pairwise_add(sums);
+            }
+            cast::<_, u16x8>(sums).extract_const::<0>() as u32
            } else {
             ((self.0.arr[0].cast_signed() < 0) as u32) |
             ((self.0.arr[1].cast_signed() < 0) as u32) << 1 |
@@ -308,21 +297,13 @@ impl u8x16 {
             const LANE_BYTES: u8x16 = u8x16::from_array(
               [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1],
             );
-            const LANE_BITS: u8x16 = u8x16::from_array([
-              1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 7, 1 << 0, 1 << 1, 1 << 2,
-              1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 7,
-            ]);
             Self(vtstq_u8(Self(vreinterpretq_u8_u32(vdupq_n_u32(bitmask)))
-              .shuffle(LANE_BYTES).0, LANE_BITS.0))
+              .shuffle(LANE_BYTES).0, Self::LANE_BITS.0))
           } else {
             const LANE_BYTES: u8x16 = u8x16::from_array(
               [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1],
             );
-            const LANE_BITS: u8x16 = u8x16::from_array([
-              1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 7, 1 << 0, 1 << 1, 1 << 2,
-              1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 7,
-            ]);
-            (cast::<u32x4, u8x16>(u32x4::splat(bitmask)).shuffle(LANE_BYTES) & LANE_BITS)
+            (cast::<u32x4, u8x16>(u32x4::splat(bitmask)).shuffle(LANE_BYTES) & Self::LANE_BITS)
               .simd_ne(Self::ZERO)
           }
         }
@@ -1690,5 +1671,35 @@ impl u8x16 {
             }
         }
     }
+
+    /// Adds each pair of adjacent lanes, first those of `self`, then of `rhs`.
+    #[cfg(all(target_feature = "neon", target_arch = "aarch64"))]
+    #[inline]
+    pub(crate) fn pairwise_add(self, rhs: Self) -> Self {
+        Self(vpaddq_u8(self.0, rhs.0))
+    }
 }
+}
+
+impl u8x16 {
+    /// The bit of each lane within its byte of a bitmask.
+    #[allow(dead_code)]
+    pub(crate) const LANE_BITS: Self = Self::from_array([
+        1 << 0,
+        1 << 1,
+        1 << 2,
+        1 << 3,
+        1 << 4,
+        1 << 5,
+        1 << 6,
+        1 << 7,
+        1 << 0,
+        1 << 1,
+        1 << 2,
+        1 << 3,
+        1 << 4,
+        1 << 5,
+        1 << 6,
+        1 << 7,
+    ]);
 }

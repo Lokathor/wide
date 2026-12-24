@@ -132,6 +132,13 @@ impl u8x64 {
         pick! {
           if #[cfg(target_feature="avx512bw")] {
             _mm512_movepi8_mask(self.0) as u64
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            // select a different bit out of each lane in a group of 8, then add
+            // the lanes of each group together to get its byte of the bitmask
+            let [low, high] = cast::<_, [[u8x16; 2]; 2]>(self)
+              .map(|[a, b]| (a & u8x16::LANE_BITS).pairwise_add(b & u8x16::LANE_BITS));
+            let sums = low.pairwise_add(high);
+            cast::<_, u64x2>(sums.pairwise_add(sums)).extract_const::<0>()
           } else {
             self.0.lo.to_bitmask() as u64 | ((self.0.hi.to_bitmask() as u64) << 32)
           }
