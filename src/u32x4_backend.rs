@@ -1168,7 +1168,7 @@ impl u32x4 {
 }
 
 safe_target_feature! {
-//// Backend of SIMD unsigned integer functions.
+// Backend of SIMD unsigned integer functions.
 //
 // It is important that only backends of public functions from
 // `src/simd_unsigned.rs` are placed in this `impl` block (no unrelated items
