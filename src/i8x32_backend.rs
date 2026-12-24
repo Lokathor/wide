@@ -74,6 +74,14 @@ impl i8x32 {
 
 safe_target_feature! {
 // Backend of SIMD integer functions.
+//
+// It is important that only backends of public functions from
+// `src/simd_integer.rs` are placed in this `impl` block (no unrelated items
+// such as helper functions), because on the `generics` branch which cannot be
+// merged until Rust `v1.102.0`, this `impl` block turns into a trait
+// implementation of a `SimdIntegerBackend` trait, meaning unrelated items
+// result in a compile error. There should be a utilities `impl` block at the
+// bottom of the file.
 impl i8x32 {
     #[inline]
     pub(crate) fn shr_backend(self, rhs: u8x32) -> Self {
