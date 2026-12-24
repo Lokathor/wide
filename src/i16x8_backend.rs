@@ -542,6 +542,13 @@ impl i16x8 {
 
 safe_target_feature! {
 // Backend of SIMD signed integer functions.
+//
+// It is important that only backends of public functions from
+// `src/simd_signed.rs` are placed in this `impl` block (no unrelated items such
+// as helper functions), because on the `generics` branch which cannot be merged
+// until Rust `v1.102.0`, this `impl` block turns into a trait implementation of
+// a `SimdSignedBackend` trait, meaning unrelated items result in a compile
+// error. There should be a utilities `impl` block at the bottom of the file.
 impl i16x8 {
     #[inline]
     pub(crate) fn abs_backend(self) -> Self {
