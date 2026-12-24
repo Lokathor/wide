@@ -15,6 +15,13 @@ pick! {
 
 safe_target_feature! {
 // Backend of general-SIMD functions.
+//
+// It is important that only backends of public functions from `src/simd.rs` are
+// placed in this `impl` block (no unrelated items such as helper functions),
+// because on the `generics` branch which cannot be merged until Rust
+// `v1.102.0`, this `impl` block turns into a trait implementation of a
+// `SimdBackend` trait, meaning unrelated items result in a compile error.
+// There should be a utilities `impl` block at the bottom of the file.
 impl i8x32 {
     #[inline]
     pub(crate) fn simd_lt_backend(self, rhs: Self) -> Self {
