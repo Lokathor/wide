@@ -1168,7 +1168,15 @@ impl u32x4 {
 }
 
 safe_target_feature! {
-// Backend of SIMD unsigned integer functions.
+//// Backend of SIMD unsigned integer functions.
+//
+// It is important that only backends of public functions from
+// `src/simd_unsigned.rs` are placed in this `impl` block (no unrelated items
+// such as helper functions), because on the `generics` branch which cannot be
+// merged until Rust `v1.102.0`, this `impl` block turns into a trait
+// implementation of a `SimdUnsignedBackend` trait, meaning unrelated items
+// result in a compile error. There should be a utilities `impl` block at the
+// bottom of the file.
 impl u32x4 {
     #[inline]
     pub(crate) fn saturating_add_signed_backend(self, rhs: i32x4) -> Self {
