@@ -1,7 +1,7 @@
 [package]
 name = "wide"
 description = "A crate to help you go wide."
-version = "1.7.1"
+version = "1.8.0"
 authors = ["Lokathor <zefria@gmail.com>"]
 autotests = false
 repository = "https://github.com/Lokathor/wide"
@@ -22,6 +22,12 @@ default = ["std"]
 std = []
 serde = ["dep:serde_core"]
 
+# Enable SIMD on `wasm64` targets with the `simd128` target feature. This turns
+# on the unstable `simd_wasm64` compiler feature, so it requires a Nightly
+# compiler. This feature is NOT covered by the crate's semver guarantees and
+# may change or break at any time.
+nightly_wasm64 = []
+
 [dependencies]
 serde_core = { version = "1", default-features = false, optional = true }
 bytemuck = { version = "1.24.0", features = ["avx512_simd"] }
@@ -29,6 +35,7 @@ bytemuck = { version = "1.24.0", features = ["avx512_simd"] }
 [dev-dependencies]
 bincode = { version = "1.3.3" }
 criterion = { version = "0.7.0", default-features = false }
+libm = "0.2.16"
 
 [[test]]
 name = "tests"

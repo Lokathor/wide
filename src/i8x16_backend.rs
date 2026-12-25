@@ -304,15 +304,7 @@ impl SimdIntegerBackend<i8, 16> for i8x16 {
             let max = i8x16_max(max, rhs);
             i8x16_extract_lane::<0>(max)
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            let rhs = vqtbl1q_s8(self.0, SHUFFLE_1.0);
-            let max = vmaxq_s8(self.0, rhs);
-            let rhs = vqtbl1q_s8(max, SHUFFLE_2.0);
-            let max = vmaxq_s8(max, rhs);
-            let rhs = vqtbl1q_s8(max, SHUFFLE_3.0);
-            let max = vmaxq_s8(max, rhs);
-            let rhs = vqtbl1q_s8(max, SHUFFLE_4.0);
-            let max = vmaxq_s8(max, rhs);
-            vgetq_lane_s8(max, 0)
+            vmaxvq_s8(self.0)
           } else {
             let array: [i8; 16] = cast(self);
             array.into_iter().reduce(i8::max).unwrap()
@@ -357,15 +349,7 @@ impl SimdIntegerBackend<i8, 16> for i8x16 {
             let min = i8x16_min(min, rhs);
             i8x16_extract_lane::<0>(min)
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            let rhs = vqtbl1q_s8(self.0, SHUFFLE_1.0);
-            let min = vminq_s8(self.0, rhs);
-            let rhs = vqtbl1q_s8(min, SHUFFLE_2.0);
-            let min = vminq_s8(min, rhs);
-            let rhs = vqtbl1q_s8(min, SHUFFLE_3.0);
-            let min = vminq_s8(min, rhs);
-            let rhs = vqtbl1q_s8(min, SHUFFLE_4.0);
-            let min = vminq_s8(min, rhs);
-            vgetq_lane_s8(min, 0)
+            vminvq_s8(self.0)
           } else {
             let array: [i8; 16] = cast(self);
             array.into_iter().reduce(i8::min).unwrap()

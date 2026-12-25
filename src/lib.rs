@@ -10,6 +10,10 @@
 #![allow(clippy::approx_constant)]
 #![forbid(missing_docs)]
 #![forbid(unsafe_op_in_unsafe_fn)]
+#![cfg_attr(
+    all(feature = "nightly_wasm64", target_arch = "wasm64"),
+    feature(simd_wasm64)
+)]
 
 //! A crate to help you go wide.
 //!
@@ -151,6 +155,10 @@
 //! * `std`: This causes the feature to link to `std`.
 //!   * Currently this just improves the performance of `sqrt` when an explicit
 //!     SIMD `sqrt` isn't available.
+//! * `nightly_wasm64`: Enables SIMD on `wasm64` targets with the `simd128`
+//!   target feature. Requires a Nightly compiler because it turns on the
+//!   unstable `simd_wasm64` compiler feature. This feature is **not** covered
+//!   by the crate's semver guarantees.
 //!
 //! [`select`]: f32x4::select
 //! [`shuffle`]: f32x4::shuffle
@@ -182,6 +190,16 @@ pub use crate::{
         u64x4, u64x8,
     },
 };
+
+#[cfg(all(
+    target_arch = "wasm64",
+    target_feature = "simd128",
+    not(feature = "nightly_wasm64")
+))]
+compile_error!(
+    "using `wide` on `wasm64` with the `simd128` target feature requires the \
+     `nightly_wasm64` cargo feature (and a Nightly compiler)"
+);
 
 // This module is intentionally defined first. `#[macro_use]` only exposes the
 // module's macros to code defined after that module. This module contains
@@ -216,9 +234,11 @@ mod simd_inconsistent;
 // `simd_inconsistent.rs` and have them call internal backend functions defined
 // in these modules.
 
+mod f32_backend;
 mod f32x16_backend;
 mod f32x4_backend;
 mod f32x8_backend;
+mod f64_backend;
 mod f64x2_backend;
 mod f64x4_backend;
 mod f64x8_backend;
@@ -252,8 +272,10 @@ mod backend_imports {
 
     #[cfg(all(target_feature = "neon", target_arch = "aarch64"))]
     pub use core::arch::aarch64::*;
-    #[cfg(target_feature = "simd128")]
+    #[cfg(all(target_feature = "simd128", target_arch = "wasm32"))]
     pub use core::arch::wasm32::*;
+    #[cfg(all(target_feature = "simd128", target_arch = "wasm64"))]
+    pub use core::arch::wasm64::*;
     #[cfg(target_arch = "x86")]
     pub use core::arch::x86::*;
     #[cfg(target_arch = "x86_64")]

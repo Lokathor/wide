@@ -116,8 +116,28 @@ impl SimdBackend<u64, 4> for u64x4 {
           if #[cfg(target_feature="avx2")] {
             // use f64 move_mask since it is the same size as i64
             _mm256_movemask_pd(cast(self.0)) as u32
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            // narrowing both halves of each lane leaves a mask of half the width
+            cast::<_, u32x4>(i16x8::from_i32x8_truncate(cast(self))).to_bitmask()
+          } else if #[cfg(target_feature="simd128")] {
+            // narrowing 32-bit halves keeps the sign of the top one in each lane
+            i32x4_bitmask(i16x8_narrow_i32x4(self.0.lo.0, self.0.hi.0)) as u32
           } else {
             self.0.lo.to_bitmask() | (self.0.hi.to_bitmask() << 2)
+          }
+        }
+    }
+
+    #[inline]
+    fn from_bitmask_backend(bitmask: u32) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512vl"))] {
+            Self(_mm256_movm_epi64(bitmask as u8))
+          } else if #[cfg(target_feature = "avx2")] {
+            const LANE_BITS: u64x4 = u64x4::from_array([1 << 0, 1 << 1, 1 << 2, 1 << 3]);
+            (Self::splat(bitmask as u64) & LANE_BITS).simd_ne(Self::ZERO)
+          } else {
+            cast([u64x2::from_bitmask(bitmask), u64x2::from_bitmask(bitmask >> 2)])
           }
         }
     }

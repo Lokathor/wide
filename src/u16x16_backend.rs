@@ -119,8 +119,30 @@ impl SimdBackend<u16, 16> for u16x16 {
           if #[cfg(target_feature="sse2")] {
               let [a,b] = cast::<_,[__m128i;2]>(self);
               _mm_movemask_epi8( _mm_packs_epi16(a,b)) as u32
-            } else {
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            i8x16::from_i16x16_truncate(cast(self)).to_bitmask()
+          } else if #[cfg(target_feature="simd128")] {
+            // narrowing keeps the sign of each lane
+            i8x16_bitmask(i8x16_narrow_i16x8(self.0.lo.0, self.0.hi.0)) as u32
+          } else {
             self.0.lo.to_bitmask() | (self.0.hi.to_bitmask() << 8)
+          }
+        }
+    }
+
+    #[inline]
+    fn from_bitmask_backend(bitmask: u32) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512bw", target_feature = "avx512vl"))] {
+            Self(_mm256_movm_epi16(bitmask as u16))
+          } else if #[cfg(target_feature = "avx2")] {
+            const LANE_BITS: u16x16 = u16x16::from_array([
+              1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 7, 1 << 8, 1 << 9,
+              1 << 10, 1 << 11, 1 << 12, 1 << 13, 1 << 14, 1 << 15,
+            ]);
+            (Self::splat(bitmask as u16) & LANE_BITS).simd_ne(Self::ZERO)
+          } else {
+            cast([u16x8::from_bitmask(bitmask), u16x8::from_bitmask(bitmask >> 8)])
           }
         }
     }

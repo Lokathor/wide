@@ -775,6 +775,28 @@ macro_rules! define_supported_simd {
           unsafe { core::mem::transmute::<Simd<$T, $N>, core::arch::wasm32::$WasmInner>(value) }
         }
       }
+
+      #[cfg(all(target_arch = "wasm64", feature = "nightly_wasm64"))]
+      impl From<core::arch::wasm64::$WasmInner> for Simd<$T, $N> {
+        /// Converts a native intrinsics SIMD type to a high-level SIMD type.
+        #[inline]
+        fn from(value: core::arch::wasm64::$WasmInner) -> Self {
+          // SAFETY: Both types are expected to accept all bit-patterns and to
+          // only contain initialized memory.
+          unsafe { core::mem::transmute::<core::arch::wasm64::$WasmInner, Simd<$T, $N>>(value) }
+        }
+      }
+
+      #[cfg(all(target_arch = "wasm64", feature = "nightly_wasm64"))]
+      impl From<Simd<$T, $N>> for core::arch::wasm64::$WasmInner {
+        /// Converts a high-level SIMD type to a native intrinsics SIMD type.
+        #[inline]
+        fn from(value: Simd<$T, $N>) -> Self {
+          // SAFETY: Both types are expected to accept all bit-patterns and to
+          // only contain initialized memory.
+          unsafe { core::mem::transmute::<Simd<$T, $N>, core::arch::wasm64::$WasmInner>(value) }
+        }
+      }
     )?
   };
 }
@@ -1714,6 +1736,21 @@ where
         T::to_bitmask_backend(self)
     }
 
+    /// Creates a [mask] from a bitmask, where each element of the result is
+    /// `true` if the corresponding bit of `bitmask` is one or `false` if the
+    /// corresponding bit of `bitmask` is zero.
+    ///
+    /// Each bit of `bitmask` corresponds to an element of the result. The
+    /// least significant bit corresponds to the lowest element. Remaining
+    /// bits are ignored.
+    ///
+    /// [mask]: crate#masks
+    #[inline]
+    #[must_use]
+    pub fn from_bitmask(bitmask: <Self as SimdAssociatedTypes>::Bitmask) -> Self {
+        T::from_bitmask_backend(bitmask)
+    }
+
     /// Returns `true` if any element of `self` is true.
     ///
     /// This function assumes `self` is a [mask], meaning each element is
@@ -1936,6 +1973,8 @@ where
 
     fn to_bitmask_backend(self) -> <Simd<T, N> as SimdAssociatedTypes>::Bitmask;
 
+    fn from_bitmask_backend(bitmask: <Simd<T, N> as SimdAssociatedTypes>::Bitmask) -> Simd<T, N>;
+
     fn any_backend(self) -> bool;
 
     fn all_backend(self) -> bool;
@@ -2008,6 +2047,11 @@ macro_rules! simd_backend_float_autofill {
         #[inline]
         fn extract_const_backend<const INDEX: usize>(self) -> $T {
             $T::from_bits(self.to_bits().extract_const::<INDEX>())
+        }
+
+        #[inline]
+        fn from_bitmask_backend(bitmask: <Self as SimdAssociatedTypes>::Bitmask) -> Self {
+            Self::from_bits(Simd::from_bitmask(bitmask))
         }
 
         #[inline]
@@ -2169,6 +2213,11 @@ macro_rules! simd_backend_signed_autofill {
         #[inline]
         fn to_bitmask_backend(self) -> <Self as SimdAssociatedTypes>::Bitmask {
             self.cast_unsigned().to_bitmask()
+        }
+
+        #[inline]
+        fn from_bitmask_backend(bitmask: <Self as SimdAssociatedTypes>::Bitmask) -> Self {
+            Simd::<<$T as SimdElement>::Unsigned, $N>::from_bitmask(bitmask).cast_signed()
         }
 
         #[inline]

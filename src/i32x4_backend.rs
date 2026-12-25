@@ -553,6 +553,38 @@ safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl i32x4 {
     #[inline]
+    #[allow(dead_code)]
+    pub(crate) fn to_i64(self) -> i64x4 {
+        pick! {
+          if #[cfg(target_feature = "avx2")] {
+            i64x4(_mm256_cvtepi32_epi64(self.0))
+          } else if #[cfg(target_feature = "sse4.1")] {
+            i64x4(crate::i64x4_backend::Inner {
+              lo: i64x2(_mm_cvtepi32_epi64(self.0)),
+              hi: i64x2(_mm_cvtepi32_epi64(cast(_mm_movehl_ps(cast(self.0), cast(self.0))))),
+            })
+          } else if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
+            i64x4(crate::i64x4_backend::Inner {
+              lo: i64x2(vmovl_s32(vget_low_s32(self.0))),
+              hi: i64x2(vmovl_s32(vget_high_s32(self.0))),
+            })
+          } else if #[cfg(target_feature = "simd128")] {
+            i64x4(crate::i64x4_backend::Inner {
+              lo: i64x2(i64x2_extend_low_i32x4(self.0)),
+              hi: i64x2(i64x2_extend_high_i32x4(self.0)),
+            })
+          } else {
+            i64x4::from_array([
+              self.to_array()[0] as i64,
+              self.to_array()[1] as i64,
+              self.to_array()[2] as i64,
+              self.to_array()[3] as i64,
+            ])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn round_float_backend(self) -> f32x4 {
         pick! {
           if #[cfg(target_feature="sse2")] {

@@ -417,6 +417,26 @@ safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl i32x8 {
     #[inline]
+    #[allow(dead_code)]
+    pub(crate) fn to_i64(self) -> i64x8 {
+        pick! {
+          if #[cfg(target_feature = "avx512f")] {
+            i64x8(_mm512_cvtepi32_epi64(self.0))
+          } else if #[cfg(target_feature = "avx2")] {
+            i64x8(crate::i64x8_backend::Inner {
+              lo: i64x4(_mm256_cvtepi32_epi64(cast(_mm256_castps256_ps128(cast(self.0))))),
+              hi: i64x4(_mm256_cvtepi32_epi64(cast(_mm256_extractf128_ps::<1>(cast(self.0))))),
+            })
+          } else {
+            i64x8(crate::i64x8_backend::Inner {
+              lo: self.0.lo.to_i64(),
+              hi: self.0.hi.to_i64(),
+            })
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn from_i16x8_backend(v: i16x8) -> Self {
         pick! {
           if #[cfg(target_feature="avx2")] {

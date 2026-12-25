@@ -142,8 +142,29 @@ impl SimdBackend<u32, 16> for u32x16 {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             _mm512_movepi32_mask(self.0) as u32
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            let halves: [i32x8; 2] = cast(self);
+            cast::<_, u16x16>(halves.map(i16x8::from_i32x8_truncate)).to_bitmask()
+          } else if #[cfg(target_feature="simd128")] {
+            // narrowing 16-bit halves keeps the sign of the top one in each
+            // lane, and narrowing again keeps the sign of the pair
+            let (lo, hi) = (self.0.lo.0, self.0.hi.0);
+            let lo = i8x16_narrow_i16x8(lo.lo.0, lo.hi.0);
+            let hi = i8x16_narrow_i16x8(hi.lo.0, hi.hi.0);
+            i8x16_bitmask(i8x16_narrow_i16x8(lo, hi)) as u32
           } else {
             f32x16::to_bitmask(cast(self))
+          }
+        }
+    }
+
+    #[inline]
+    fn from_bitmask_backend(bitmask: u32) -> Self {
+        pick! {
+          if #[cfg(target_feature = "avx512dq")] {
+            Self(_mm512_movm_epi32(bitmask as u16))
+          } else {
+            cast([u32x8::from_bitmask(bitmask), u32x8::from_bitmask(bitmask >> 8)])
           }
         }
     }
