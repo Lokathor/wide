@@ -987,6 +987,8 @@ impl f32x4 {
         pick! {
           if #[cfg(target_feature="sse2")] {
             cast(_mm_cvtps_epi32(self.0))
+          } else if #[cfg(target_feature="relaxed-simd")] {
+            self.round_ties_even().fast_trunc_int()
           } else {
             self.round_int()
           }
@@ -1112,6 +1114,8 @@ impl f32x4 {
         pick! {
           if #[cfg(target_feature="sse2")] {
             cast(_mm_cvttps_epi32(self.0))
+          } else if #[cfg(target_feature="relaxed-simd")] {
+            cast(Self(i32x4_relaxed_trunc_f32x4(self.0)))
           } else {
             self.trunc_int()
           }
