@@ -28,6 +28,65 @@
 //! instructions to complete the task. In the worst case, the code just becomes
 //! totally scalar (though the math is still correct, at least).
 //!
+//! # Generics
+//!
+//! All SIMD vector types are aliases to [`Simd<T, N>`], which is generic over
+//! element type `T` and lane count `N`. The sealed [`SimdElement`] trait is
+//! implemented for supported element types.
+//!
+//! Only specific lane counts are supported. The set of supported lane counts
+//! varies by element type. The sealed [`SupportsLaneCount<N>`] marker trait is
+//! used to represent this restriction. To reduce boilerplate, the trait bound
+//! `T: SupportsLaneCount<N>` implicitly guarantees that
+//! `T::Unsigned: SupportsLaneCount<N>` and `T::Signed: SupportsLaneCount<N>`
+//! hold as well.
+//!
+//! ```
+//! fn generic_over_n<const N: usize>(x: Simd<f32, N>) -> Simd<f32, N>
+//! where
+//!     f32: SupportsLaneCount<N>,
+//!     // Implicitly guarantees:
+//!     // u32: SupportsLaneCount<N>,
+//!     // i32: SupportsLaneCount<N>,
+//! {
+//!     // ...
+//! #    unimplemented!()
+//! }
+//!
+//! fn generic_over_tn<T, const N: usize>(x: Simd<T, N>) -> Simd<T, N>
+//! where
+//!     T: SimdElement + SupportsLaneCount<N>,
+//!     // Implicitly guarantees:
+//!     // T::Unsigned: SupportsLaneCount<N>,
+//!     // T::Signed: SupportsLaneCount<N>,
+//! {
+//!     // ...
+//! #    unimplemented!()
+//! }
+//! ```
+//!
+//! The [`PrimitiveFloat`], [`PrimitiveInteger`], [`PrimitiveSigned`] and
+//! [`PrimitiveUnsigned`] marker traits enable functionality in [`Simd<T, N>`]
+//! that is specific to primitive floats and primitive integers.
+//!
+//! These traits do not provide functionality themselves. To access non-SIMD
+//! functionality on `T`, combine these traits with traits from a crate such as
+//! [`num-primitive`](https://crates.io/crates/num-primitive).
+//!
+//! ```
+//! fn use_simd_float_functionality<T, const N: usize>(x: Simd<T, N>) -> Simd<T, N>
+//! where
+//!     T: PrimitiveFloat + SupportsLaneCount<N>,
+//! {
+//!     x.sin().mul_add(x, x).acos().exp().abs()
+//! }
+//! ```
+//!
+//! These additional marker traits for `T` only exist for specific operations:
+//!
+//! - [`HasDoubleWidth`] is required for [`Simd::widening_mul`]
+//! - [`Zeroable`] is required for [`Simd::shuffle_zeroing`]
+//!
 //! # Masks
 //!
 //! SIMD vector masks are per-element booleans, and are represented by SIMD
