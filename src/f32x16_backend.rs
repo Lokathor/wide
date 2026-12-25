@@ -1,30 +1,27 @@
 use crate::backend_imports::*;
 
-pick! {
-  if #[cfg(target_feature="avx512f")] {
-    pub(crate) type Inner = __m512;
-  } else {
-    #[repr(C, align(64))]
-    #[derive(Clone, Copy)]
-    pub(crate) struct Inner {
-      pub lo: f32x8,
-      pub hi: f32x8,
-    }
-  }
+#[cfg(not(target_feature = "avx512f"))]
+#[repr(C, align(64))]
+#[derive(Clone, Copy)]
+pub(crate) struct Inner {
+    pub lo: f32x8,
+    pub hi: f32x8,
 }
 
 safe_target_feature! {
-// Backend of general-SIMD functions.
-//
-// It is important that only backends of public functions from `src/simd.rs` are
-// placed in this `impl` block (no unrelated items such as helper functions),
-// because on the `generics` branch which cannot be merged until Rust
-// `v1.102.0`, this `impl` block turns into a trait implementation of a
-// `SimdBackend` trait, meaning unrelated items result in a compile error.
-// There should be a utilities `impl` block at the bottom of the file.
-impl f32x16 {
+impl SimdBackend<f32, 16> for f32x16 {
+    pick! {
+      if #[cfg(target_feature="avx512f")] {
+        type Inner = __m512;
+      } else {
+        type Inner = Inner;
+      }
+    }
+
+    simd_backend_float_autofill! { f32, 16 }
+
     #[inline]
-    pub(crate) fn simd_eq_backend(self, rhs: Self) -> Self {
+    fn simd_eq_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_maskz_mov_ps(
@@ -41,7 +38,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn simd_ne_backend(self, rhs: Self) -> Self {
+    fn simd_ne_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_maskz_mov_ps(
@@ -58,7 +55,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn simd_lt_backend(self, rhs: Self) -> Self {
+    fn simd_lt_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_maskz_mov_ps(
@@ -75,7 +72,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn simd_gt_backend(self, rhs: Self) -> Self {
+    fn simd_gt_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_maskz_mov_ps(
@@ -92,7 +89,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn simd_le_backend(self, rhs: Self) -> Self {
+    fn simd_le_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_maskz_mov_ps(
@@ -109,7 +106,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn simd_ge_backend(self, rhs: Self) -> Self {
+    fn simd_ge_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_maskz_mov_ps(
@@ -126,7 +123,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn select_backend(self, if_true: Self, if_false: Self) -> Self {
+    fn select_backend(self, if_true: Self, if_false: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             Self(_mm512_mask_blend_ps(
@@ -147,7 +144,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn to_bitmask_backend(self) -> u32 {
+    fn to_bitmask_backend(self) -> u32 {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             _mm512_movepi32_mask(_mm512_castps_si512(self.0)) as u32
@@ -164,7 +161,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn any_backend(self) -> bool {
+    fn any_backend(self) -> bool {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             _mm512_movepi32_mask(_mm512_castps_si512(self.0)) != 0
@@ -176,7 +173,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn all_backend(self) -> bool {
+    fn all_backend(self) -> bool {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             _mm512_movepi32_mask(_mm512_castps_si512(self.0)) == !0_u16
@@ -188,17 +185,17 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn interleave_low_backend(self, other: Self) -> Self {
+    fn interleave_low_backend(self, other: Self) -> Self {
         Self::from_bits(self.to_bits().interleave_low(other.to_bits()))
     }
 
     #[inline]
-    pub(crate) fn interleave_high_backend(self, other: Self) -> Self {
+    fn interleave_high_backend(self, other: Self) -> Self {
         Self::from_bits(self.to_bits().interleave_high(other.to_bits()))
     }
 
     #[inline]
-    pub(crate) fn transpose_backend(data: [f32x16; 16]) -> [f32x16; 16] {
+    fn transpose_backend(data: [f32x16; 16]) -> [f32x16; 16] {
         // TODO(perf): Try to add an optimized `avx512` implementation using
         // `_mm512_unpackhi_ps`.
 
@@ -247,17 +244,9 @@ impl f32x16 {
 }
 
 safe_target_feature! {
-// Backend of SIMD float functions.
-//
-// It is important that only backends of public functions from
-// `src/simd_float.rs` are placed in this `impl` block (no unrelated items such
-// as helper functions), because on the `generics` branch which cannot be merged
-// until Rust `v1.102.0`, this `impl` block turns into a trait implementation of
-// a `SimdFloatBackend` trait, meaning unrelated items result in a compile
-// error. There should be a utilities `impl` block at the bottom of the file.
-impl f32x16 {
+impl SimdFloatBackend<f32, 16> for f32x16 {
     #[inline]
-    pub(crate) fn neg_backend(self) -> Self {
+    fn neg_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             Self(_mm512_xor_ps(self.0, Self::splat(-0.0).0))
@@ -269,7 +258,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn not_backend(self) -> Self {
+    fn not_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             Self(_mm512_xor_ps(self.0, _mm512_set1_ps(f32::from_bits(u32::MAX))))
@@ -281,7 +270,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn add_backend(self, rhs: Self) -> Self {
+    fn add_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_add_ps(self.0, rhs.0))
@@ -295,7 +284,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn sub_backend(self, rhs: Self) -> Self {
+    fn sub_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_sub_ps(self.0, rhs.0))
@@ -309,7 +298,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn mul_backend(self, rhs: Self) -> Self {
+    fn mul_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_mul_ps(self.0, rhs.0))
@@ -320,7 +309,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn div_backend(self, rhs: Self) -> Self {
+    fn div_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_div_ps(self.0, rhs.0))
@@ -331,7 +320,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn rem_backend(self, rhs: Self) -> Self {
+    fn rem_backend(self, rhs: Self) -> Self {
         Self::from_array([
             self.to_array()[0] % rhs.to_array()[0],
             self.to_array()[1] % rhs.to_array()[1],
@@ -353,7 +342,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn bitand_backend(self, rhs: Self) -> Self {
+    fn bitand_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             Self(_mm512_and_ps(self.0, rhs.0))
@@ -366,7 +355,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn bitor_backend(self, rhs: Self) -> Self {
+    fn bitor_backend(self, rhs: Self) -> Self {
         pick! {
         if #[cfg(target_feature="avx512dq")] {
             Self(_mm512_or_ps(self.0, rhs.0))
@@ -379,7 +368,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn bitxor_backend(self, rhs: Self) -> Self {
+    fn bitxor_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             Self(_mm512_xor_ps(self.0, rhs.0))
@@ -392,7 +381,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn reduce_add_backend(self) -> f32 {
+    fn reduce_add_backend(self) -> f32 {
         pick! {
           if #[cfg(target_feature="avx512f")]{
             _mm512_reduce_add_ps(self.0)
@@ -403,7 +392,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn reduce_mul_backend(self) -> f32 {
+    fn reduce_mul_backend(self) -> f32 {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             _mm512_reduce_mul_ps(self.0)
@@ -414,7 +403,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
+    fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             Self(_mm512_or_ps(
@@ -434,7 +423,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn is_nan_backend(self) -> Self {
+    fn is_nan_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature = "avx512f")] {
             Self(_mm512_maskz_mov_ps(
@@ -451,7 +440,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn is_infinite_backend(self) -> Self {
+    fn is_infinite_backend(self) -> Self {
         pick! {
           if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512f"))] {
             Self(_mm512_castsi512_ps(_mm512_movm_epi32(_mm512_fpclass_ps_mask::<{
@@ -471,7 +460,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn is_finite_backend(self) -> Self {
+    fn is_finite_backend(self) -> Self {
         pick! {
           if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512f"))] {
             !Self(_mm512_castsi512_ps(_mm512_movm_epi32(_mm512_fpclass_ps_mask::<{
@@ -491,7 +480,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn is_subnormal_backend(self) -> Self {
+    fn is_subnormal_backend(self) -> Self {
         pick! {
           if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512f"))] {
             Self(_mm512_castsi512_ps(_mm512_movm_epi32(_mm512_fpclass_ps_mask::<{
@@ -512,7 +501,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn is_normal_backend(self) -> Self {
+    fn is_normal_backend(self) -> Self {
         pick! {
           if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512f"))] {
             !Self(_mm512_castsi512_ps(_mm512_movm_epi32(_mm512_fpclass_ps_mask::<{
@@ -533,7 +522,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn is_sign_positive_backend(self) -> Self {
+    fn is_sign_positive_backend(self) -> Self {
         const SIGN_MASK: u32x16 = u32x16::splat((-0.0_f32).to_bits());
 
         let bits = cast::<f32x16, u32x16>(self);
@@ -543,7 +532,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn recip_backend(self) -> Self {
+    fn recip_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             // TODO(perf): Consider using `_mm512_rcp14_ps` if the relative
@@ -559,7 +548,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn recip_sqrt_backend(self) -> Self {
+    fn recip_sqrt_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             // TODO(perf): Consider using `_mm512_rsqrt14_ps` if the relative
@@ -575,7 +564,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn max_backend(self, rhs: Self) -> Self {
+    fn max_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             // _mm512_max_ps seems to do rhs < self ? self : rhs. So if there's any NaN
@@ -592,7 +581,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn fast_max_backend(self, rhs: Self) -> Self {
+    fn fast_max_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_max_ps(self.0, rhs.0))
@@ -606,7 +595,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn min_backend(self, rhs: Self) -> Self {
+    fn min_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             // _mm512_min_ps seems to do rhs > self ? self : rhs. So if there's any NaN
@@ -623,7 +612,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn fast_min_backend(self, rhs: Self) -> Self {
+    fn fast_min_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_min_ps(self.0, rhs.0))
@@ -637,7 +626,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn clamp_backend(self, min: Self, max: Self) -> Self {
+    fn clamp_backend(self, min: Self, max: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             // This works since all bits set is NaN.
@@ -653,7 +642,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn fast_clamp_backend(self, min: Self, max: Self) -> Self {
+    fn fast_clamp_backend(self, min: Self, max: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             // For both `_mm512_min_ps` and `_mm512_max_ps` if any input is NaN, `rhs` gets
@@ -669,31 +658,31 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn reduce_max_backend(self) -> f32 {
+    fn reduce_max_backend(self) -> f32 {
         let [self_a, self_b] = cast::<f32x16, [f32x8; 2]>(self);
         self_a.max(self_b).reduce_max()
     }
 
     #[inline]
-    pub(crate) fn fast_reduce_max_backend(self) -> f32 {
+    fn fast_reduce_max_backend(self) -> f32 {
         let [self_a, self_b] = cast::<f32x16, [f32x8; 2]>(self);
         self_a.fast_max(self_b).fast_reduce_max()
     }
 
     #[inline]
-    pub(crate) fn reduce_min_backend(self) -> f32 {
+    fn reduce_min_backend(self) -> f32 {
         let [self_a, self_b] = cast::<f32x16, [f32x8; 2]>(self);
         self_a.min(self_b).reduce_min()
     }
 
     #[inline]
-    pub(crate) fn fast_reduce_min_backend(self) -> f32 {
+    fn fast_reduce_min_backend(self) -> f32 {
         let [self_a, self_b] = cast::<f32x16, [f32x8; 2]>(self);
         self_a.fast_min(self_b).fast_reduce_min()
     }
 
     #[inline]
-    pub(crate) fn abs_backend(self) -> Self {
+    fn abs_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             let non_sign_bits = f32x16::from(f32::from_bits(i32::MAX as u32));
@@ -708,7 +697,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn floor_backend(self) -> Self {
+    fn floor_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_roundscale_ps::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_NEG_INF}>(self.0))
@@ -722,7 +711,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn ceil_backend(self) -> Self {
+    fn ceil_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_roundscale_ps::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_POS_INF}>(self.0))
@@ -736,7 +725,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn round_backend(self) -> Self {
+    fn round_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_roundscale_ps::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(self.add_signed_half_next_down().0))
@@ -750,7 +739,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn round_int_backend(self) -> i32x16 {
+    fn round_int_backend(self) -> i32x16 {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             // Based on: https://github.com/v8/v8/blob/210987a552a2bf2a854b0baa9588a5959ff3979d/src/codegen/shared-ia32-x64/macro-assembler-shared-ia32-x64.h#L489-L504
@@ -769,7 +758,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn fast_round_int_backend(self) -> i32x16 {
+    fn fast_round_int_backend(self) -> i32x16 {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             cast(_mm512_cvtps_epi32(self.0))
@@ -783,7 +772,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn round_ties_even_backend(self) -> Self {
+    fn round_ties_even_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_roundscale_ps::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_NEAREST_INT}>(self.0))
@@ -797,7 +786,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn trunc_backend(self) -> Self {
+    fn trunc_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_roundscale_ps::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(self.0))
@@ -811,7 +800,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn trunc_int_backend(self) -> i32x16 {
+    fn trunc_int_backend(self) -> i32x16 {
         pick! {
             if #[cfg(target_feature="avx512f")] {
             // Based on: https://github.com/v8/v8/blob/210987a552a2bf2a854b0baa9588a5959ff3979d/src/codegen/shared-ia32-x64/macro-assembler-shared-ia32-x64.h#L489-L504
@@ -830,7 +819,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn fast_trunc_int_backend(self) -> i32x16 {
+    fn fast_trunc_int_backend(self) -> i32x16 {
         pick! {
           if #[cfg(all(target_feature="avx512f"))] {
             cast(_mm512_cvttps_epi32(self.0))
@@ -844,7 +833,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn mul_add_precise_backend(self, a: Self, b: Self) -> Self {
+    fn mul_add_precise_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
             Self(_mm512_fmadd_ps(self.0, a.0, b.0))
@@ -858,7 +847,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn mul_add_backend(self, a: Self, b: Self) -> Self {
+    fn mul_add_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
             Self(_mm512_fmadd_ps(self.0, a.0, b.0))
@@ -875,7 +864,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn mul_sub_precise_backend(self, a: Self, b: Self) -> Self {
+    fn mul_sub_precise_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
             Self(_mm512_fmsub_ps(self.0, a.0, b.0))
@@ -889,7 +878,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn mul_sub_backend(self, a: Self, b: Self) -> Self {
+    fn mul_sub_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
             Self(_mm512_fmsub_ps(self.0, a.0, b.0))
@@ -906,7 +895,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn mul_neg_add_precise_backend(self, a: Self, b: Self) -> Self {
+    fn mul_neg_add_precise_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
             Self(_mm512_fnmadd_ps(self.0, a.0, b.0))
@@ -920,7 +909,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn mul_neg_add_backend(self, a: Self, b: Self) -> Self {
+    fn mul_neg_add_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
             Self(_mm512_fnmadd_ps(self.0, a.0, b.0))
@@ -937,7 +926,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn mul_neg_sub_precise_backend(self, a: Self, b: Self) -> Self {
+    fn mul_neg_sub_precise_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
             Self(_mm512_fnmsub_ps(self.0, a.0, b.0))
@@ -951,7 +940,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn mul_neg_sub_backend(self, a: Self, b: Self) -> Self {
+    fn mul_neg_sub_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512f",target_feature="fma"))] {
             Self(_mm512_fnmsub_ps(self.0, a.0, b.0))
@@ -968,7 +957,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn powf_simd_backend(self, n: Self) -> Self {
+    fn powf_simd_backend(self, n: Self) -> Self {
         const_f32_as_f32x16!(ln2f_hi, 0.693359375);
         const_f32_as_f32x16!(ln2f_lo, -2.12194440e-4);
         const_f32_as_f32x16!(P0logf, 3.3333331174E-1);
@@ -1077,7 +1066,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn sqrt_backend(self) -> Self {
+    fn sqrt_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             Self(_mm512_sqrt_ps(self.0))
@@ -1091,7 +1080,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn exp_backend(self) -> Self {
+    fn exp_backend(self) -> Self {
         const_f32_as_f32x16!(P0, 1.0 / 2.0);
         const_f32_as_f32x16!(P1, 1.0 / 6.0);
         const_f32_as_f32x16!(P2, 1.0 / 24.0);
@@ -1143,7 +1132,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn exp2_backend(self) -> Self {
+    fn exp2_backend(self) -> Self {
         const_f32_as_f32x16!(P2, 1.0 / 2.0);
         const_f32_as_f32x16!(P3, 1.0 / 6.0);
         const_f32_as_f32x16!(P4, 1.0 / 24.0);
@@ -1190,7 +1179,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn ln_backend(self) -> Self {
+    fn ln_backend(self) -> Self {
         let res = Self::ln_poly(self, Self::exponent(self));
         // Positive normal f32 bit patterns are 0x0080_0000..=0x7F7F_FFFF.
         // Adding 0x7F80_0000 wraps them to i32::MIN..=-0x0100_0001; all other
@@ -1217,7 +1206,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn cbrt_backend(self) -> Self {
+    fn cbrt_backend(self) -> Self {
         let a = self.abs();
         let zero = a.simd_eq(Self::ZERO);
         if zero.all() {
@@ -1277,7 +1266,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn asin_backend(self) -> Self {
+    fn asin_backend(self) -> Self {
         // Based on the Agner Fog "vector class library":
         // https://github.com/vectorclass/version2/blob/master/vectormath_trig.h
         const_f32_as_f32x16!(P4asinf, 4.2163199048E-2);
@@ -1311,7 +1300,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn acos_backend(self) -> Self {
+    fn acos_backend(self) -> Self {
         // Based on the Agner Fog "vector class library":
         // https://github.com/vectorclass/version2/blob/master/vectormath_trig.h
         const_f32_as_f32x16!(P4asinf, 4.2163199048E-2);
@@ -1345,7 +1334,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn atan_backend(self) -> Self {
+    fn atan_backend(self) -> Self {
         // Based on the Agner Fog "vector class library":
         // https://github.com/vectorclass/version2/blob/master/vectormath_trig.h
         const_f32_as_f32x16!(P3atanf, 8.05374449538E-2);
@@ -1383,7 +1372,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn atan2_backend(self, x: Self) -> Self {
+    fn atan2_backend(self, x: Self) -> Self {
         // Based on the Agner Fog "vector class library":
         // https://github.com/vectorclass/version2/blob/master/vectormath_trig.h
         const_f32_as_f32x16!(P3atanf, 8.05374449538E-2);
@@ -1439,7 +1428,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn sin_cos_backend(self) -> (Self, Self) {
+    fn sin_cos_backend(self) -> (Self, Self) {
         // Based on the Agner Fog "vector class library":
         // https://github.com/vectorclass/version2/blob/master/vectormath_trig.h
 
@@ -1497,7 +1486,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn asin_acos_backend(self) -> (Self, Self) {
+    fn asin_acos_backend(self) -> (Self, Self) {
         // Based on the Agner Fog "vector class library":
         // https://github.com/vectorclass/version2/blob/master/vectormath_trig.h
         const_f32_as_f32x16!(P4asinf, 4.2163199048E-2);
@@ -1536,7 +1525,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn exp_m1_backend(self) -> Self {
+    fn exp_m1_backend(self) -> Self {
         // x < -17.329: e^x < 2⁻²⁵, exp_m1(x) = -1.0 exactly (mantissa exhaustion)
         // IEEE simd_lt returns false for NaN, so NaN lanes can't reach here.
         // -inf is < -17.329, and exp_m1(-inf) = -1.0, also correct.
@@ -1594,7 +1583,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn ln_1p_backend(self) -> Self {
+    fn ln_1p_backend(self) -> Self {
         // Based on the identity ln(1+x) = x·ln(1+x)/((1+x)-1), i.e. x·ln(u)/(u-1)
         // where u = 1+x. From MUSL libc (Rich Felker et al., https://musl.libc.org) src/math/log1pf.c
         // and fdlibm (Sun Microsystems, https://www.netlib.org/fdlibm/) s_log1p.c.
@@ -1612,7 +1601,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn sinh_backend(self) -> Self {
+    fn sinh_backend(self) -> Self {
         const_f32_as_f32x16!(P0, 1.0);
         const_f32_as_f32x16!(P1, 1.0 / 6.0);
         const_f32_as_f32x16!(P2, 1.0 / 120.0);
@@ -1637,7 +1626,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn cosh_backend(self) -> Self {
+    fn cosh_backend(self) -> Self {
         const_f32_as_f32x16!(P0, 1.0);
         const_f32_as_f32x16!(P1, 1.0 / 2.0);
         const_f32_as_f32x16!(P2, 1.0 / 24.0);
@@ -1661,7 +1650,7 @@ impl f32x16 {
     }
 
     #[inline]
-    pub(crate) fn tanh_backend(self) -> Self {
+    fn tanh_backend(self) -> Self {
         // |x| < 2e-4: tanh(x) ≈ x, error x³/3 < 16·ULP(x)
         // bound: x² < 48·2⁻²³ → x < 2.39e-3; 2e-4 has 10× margin
         // |x| > 9.011: tanh(x) = ±1 to f32 precision (e⁻²ˣ < 2⁻²⁴)

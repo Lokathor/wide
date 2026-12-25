@@ -1,33 +1,32 @@
 use crate::backend_imports::*;
 
-pick! {
-  if #[cfg(target_feature="sse2")] {
-    pub(crate) type Inner = __m128i;
-  } else if #[cfg(target_feature="simd128")] {
-    pub(crate) type Inner = v128;
-  } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-    pub(crate) type Inner = uint16x8_t;
-  } else {
-    #[repr(C, align(16))]
-    #[derive(Clone, Copy)]
-    pub(crate) struct Inner {
-      pub arr: [u16; 8],
-    }
-  }
+#[cfg(not(any(
+    target_feature = "sse2",
+    target_feature = "simd128",
+    all(target_feature = "neon", target_arch = "aarch64")
+)))]
+#[repr(C, align(16))]
+#[derive(Clone, Copy)]
+pub(crate) struct Inner {
+    pub arr: [u16; 8],
 }
 
 safe_target_feature! {
-// Backend of general-SIMD functions.
-//
-// It is important that only backends of public functions from `src/simd.rs` are
-// placed in this `impl` block (no unrelated items such as helper functions),
-// because on the `generics` branch which cannot be merged until Rust
-// `v1.102.0`, this `impl` block turns into a trait implementation of a
-// `SimdBackend` trait, meaning unrelated items result in a compile error.
-// There should be a utilities `impl` block at the bottom of the file.
-impl u16x8 {
+impl SimdBackend<u16, 8> for u16x8 {
+    pick! {
+      if #[cfg(target_feature="sse2")] {
+        type Inner = __m128i;
+      } else if #[cfg(target_feature="simd128")] {
+        type Inner = v128;
+      } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+        type Inner = uint16x8_t;
+      } else {
+        type Inner = Inner;
+      }
+    }
+
     #[inline]
-    pub(crate) fn simd_eq_backend(self, rhs: Self) -> Self {
+    fn simd_eq_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_cmpeq_epi16(self.0, rhs.0))
@@ -51,7 +50,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn simd_ne_backend(self, rhs: Self) -> Self {
+    fn simd_ne_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             !self.simd_eq(rhs)
@@ -75,13 +74,13 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn simd_lt_backend(self, rhs: Self) -> Self {
+    fn simd_lt_backend(self, rhs: Self) -> Self {
         // no lt, so reverse gt
         Self::simd_gt(rhs, self)
     }
 
     #[inline]
-    pub(crate) fn simd_gt_backend(self, rhs: Self) -> Self {
+    fn simd_gt_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature = "sse2")] {
             let bias = Self::from_array([0x8000u16; 8]).0;
@@ -111,7 +110,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn simd_le_backend(self, rhs: Self) -> Self {
+    fn simd_le_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             !self.simd_gt(rhs)
@@ -135,7 +134,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn simd_ge_backend(self, rhs: Self) -> Self {
+    fn simd_ge_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             !self.simd_lt(rhs)
@@ -159,7 +158,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn select_backend(self, if_true: Self, if_false: Self) -> Self {
+    fn select_backend(self, if_true: Self, if_false: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse4.1")] {
             Self(_mm_blendv_epi8(if_false.0, if_true.0, self.0))
@@ -174,7 +173,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn to_bitmask_backend(self) -> u32 {
+    fn to_bitmask_backend(self) -> u32 {
         pick! {
           if #[cfg(target_feature="sse2")] {
             (_mm_movemask_epi8( _mm_packs_epi16(self.0,self.0)) as u32) & 0xff
@@ -197,7 +196,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn from_bitmask_backend(bitmask: u32) -> Self {
+    fn from_bitmask_backend(bitmask: u32) -> Self {
         pick! {
           if #[cfg(all(target_feature = "avx512bw", target_feature = "avx512vl"))] {
             Self(_mm_movm_epi16(bitmask as u8))
@@ -210,7 +209,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn any_backend(self) -> bool {
+    fn any_backend(self) -> bool {
         pick! {
           if #[cfg(target_feature="sse2")] {
             (_mm_movemask_epi8(self.0) & 0b1010101010101010) != 0
@@ -226,7 +225,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn all_backend(self) -> bool {
+    fn all_backend(self) -> bool {
         pick! {
           if #[cfg(target_feature="sse2")] {
             (_mm_movemask_epi8(self.0) & 0b1010101010101010) == 0b1010101010101010
@@ -242,7 +241,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn interleave_low_backend(self, other: Self) -> Self {
+    fn interleave_low_backend(self, other: Self) -> Self {
         pick! {
           if #[cfg(target_feature = "sse2")] {
             Self(_mm_unpacklo_epi16(self.0, other.0))
@@ -270,7 +269,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn interleave_high_backend(self, other: Self) -> Self {
+    fn interleave_high_backend(self, other: Self) -> Self {
         pick! {
           if #[cfg(target_feature = "sse2")] {
             Self(_mm_unpackhi_epi16(self.0, other.0))
@@ -298,7 +297,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn shuffle_backend(self, indices: u16x8) -> Self {
+    fn shuffle_backend(self, indices: u16x8) -> Self {
         pick! {
           if #[cfg(all(target_feature = "avx512bw", target_feature = "avx512vl"))] {
             Self(_mm_permutexvar_epi16(indices.0, self.0))
@@ -329,7 +328,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn shuffle_zeroing_backend(self, indices: u16x8) -> Self {
+    fn shuffle_zeroing_backend(self, indices: u16x8) -> Self {
         pick! {
           if #[cfg(any(
             target_feature = "ssse3",
@@ -347,7 +346,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn shuffle_wrapping_backend(self, indices: u16x8) -> Self {
+    fn shuffle_wrapping_backend(self, indices: u16x8) -> Self {
         pick! {
           if #[cfg(all(target_feature = "avx512bw", target_feature = "avx512vl"))] {
             // `avx512` shuffle intrinsics are wrapping
@@ -359,7 +358,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn shuffle_2_backend(inputs: [Self; 2], indices: u16x8) -> u16x8 {
+    fn shuffle_2_backend(inputs: [Self; 2], indices: u16x8) -> u16x8 {
         pick! {
           if #[cfg(all(target_feature = "avx512bw", target_feature = "avx512vl"))] {
             u16x8(_mm_permutex2var_epi16(inputs[0].0, indices.0, inputs[1].0))
@@ -373,14 +372,14 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn shuffle_zeroing_2_backend(inputs: [Self; 2], indices: u16x8) -> u16x8 {
+    fn shuffle_zeroing_2_backend(inputs: [Self; 2], indices: u16x8) -> u16x8 {
         // Even if the `u8x16` shuffle is zeroing, our 16-bit to 8-bit index
         // conversion breaks for out of bounds indices.
         inputs.shuffle(indices) & indices.simd_lt(16)
     }
 
     #[inline]
-    pub(crate) fn shuffle_wrapping_2_backend(inputs: [Self; 2], indices: u16x8) -> u16x8 {
+    fn shuffle_wrapping_2_backend(inputs: [Self; 2], indices: u16x8) -> u16x8 {
         pick! {
           if #[cfg(all(target_feature = "avx512bw", target_feature = "avx512vl"))] {
             // `avx512` shuffle intrinsics are wrapping
@@ -392,7 +391,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn shuffle_3_backend(inputs: [Self; 3], indices: u16x8) -> u16x8 {
+    fn shuffle_3_backend(inputs: [Self; 3], indices: u16x8) -> u16x8 {
         let self_bytes = cast::<[u16x8; 3], [u8x16; 3]>(inputs);
         let byte_indices = indices.to_byte_indices();
 
@@ -400,19 +399,19 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn shuffle_zeroing_3_backend(inputs: [Self; 3], indices: u16x8) -> u16x8 {
+    fn shuffle_zeroing_3_backend(inputs: [Self; 3], indices: u16x8) -> u16x8 {
         // Even if the `u8x16` shuffle is zeroing, our 16-bit to 8-bit index
         // conversion breaks for out of bounds indices.
         inputs.shuffle(indices) & indices.simd_lt(24)
     }
 
     #[inline]
-    pub(crate) fn shuffle_wrapping_3_backend(inputs: [Self; 3], indices: u16x8) -> u16x8 {
+    fn shuffle_wrapping_3_backend(inputs: [Self; 3], indices: u16x8) -> u16x8 {
         inputs.shuffle(indices % 24)
     }
 
     #[inline]
-    pub(crate) fn shuffle_4_backend(inputs: [Self; 4], indices: u16x8) -> u16x8 {
+    fn shuffle_4_backend(inputs: [Self; 4], indices: u16x8) -> u16x8 {
         let self_bytes = cast::<[u16x8; 4], [u8x16; 4]>(inputs);
         let byte_indices = indices.to_byte_indices();
 
@@ -420,19 +419,19 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn shuffle_zeroing_4_backend(inputs: [Self; 4], indices: u16x8) -> u16x8 {
+    fn shuffle_zeroing_4_backend(inputs: [Self; 4], indices: u16x8) -> u16x8 {
         // Even if the `u8x16` shuffle is zeroing, our 16-bit to 8-bit index
         // conversion breaks for out of bounds indices.
         inputs.shuffle(indices) & indices.simd_lt(32)
     }
 
     #[inline]
-    pub(crate) fn shuffle_wrapping_4_backend(inputs: [Self; 4], indices: u16x8) -> u16x8 {
+    fn shuffle_wrapping_4_backend(inputs: [Self; 4], indices: u16x8) -> u16x8 {
         inputs.shuffle(indices & 31)
     }
 
     #[inline]
-    pub(crate) fn transpose_backend(data: [Self; 8]) -> [Self; 8] {
+    fn transpose_backend(data: [Self; 8]) -> [Self; 8] {
         pick! {
           if #[cfg(target_feature="sse2")] {
             let a1 = _mm_unpacklo_epi16(data[0].0, data[1].0);
@@ -562,7 +561,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn replace_const_backend<const INDEX: usize>(self, value: u16) -> Self {
+    fn replace_const_backend<const INDEX: usize>(self, value: u16) -> Self {
         /// Because of limitations in const generics, this must have separate
         /// branches per index. This macro is used to avoid duplication.
         macro_rules! use_indices {
@@ -596,7 +595,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn extract_const_backend<const INDEX: usize>(self) -> u16 {
+    fn extract_const_backend<const INDEX: usize>(self) -> u16 {
         /// Because of limitations in const generics, this must have separate
         /// branches per index. This macro is used to avoid duplication.
         macro_rules! use_indices {
@@ -630,18 +629,12 @@ impl u16x8 {
 }
 
 safe_target_feature! {
-// Backend of SIMD integer functions.
-//
-// It is important that only backends of public functions from
-// `src/simd_integer.rs` are placed in this `impl` block (no unrelated items
-// such as helper functions), because on the `generics` branch which cannot be
-// merged until Rust `v1.102.0`, this `impl` block turns into a trait
-// implementation of a `SimdIntegerBackend` trait, meaning unrelated items
-// result in a compile error. There should be a utilities `impl` block at the
-// bottom of the file.
-impl u16x8 {
+impl SimdIntegerBackend<u16, 8> for u16x8 {
+    simd_integer_backend_autofill! { u16, 8 }
+    simd_integer_backend_unsigned_autofill! { u16, 8 }
+
     #[inline]
-    pub(crate) fn neg_backend(self) -> Self {
+    fn neg_backend(self) -> Self {
         pick! {
             if #[cfg(all(target_arch = "aarch64", target_feature = "neon"))] {
                 Self(vreinterpretq_u16_s16(vnegq_s16(vreinterpretq_s16_u16(self.0))))
@@ -652,12 +645,12 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn not_backend(self) -> Self {
+    fn not_backend(self) -> Self {
         self ^ cast::<u128, u16x8>(u128::MAX)
     }
 
     #[inline]
-    pub(crate) fn add_backend(self, rhs: Self) -> Self {
+    fn add_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_add_epi16(self.0, rhs.0))
@@ -681,7 +674,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn sub_backend(self, rhs: Self) -> Self {
+    fn sub_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_sub_epi16(self.0, rhs.0))
@@ -705,7 +698,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn mul_backend(self, rhs: Self) -> Self {
+    fn mul_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_mullo_epi16(self.0, rhs.0))
@@ -729,7 +722,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn bitand_backend(self, rhs: Self) -> Self {
+    fn bitand_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_and_si128(self.0, rhs.0))
@@ -753,7 +746,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn bitor_backend(self, rhs: Self) -> Self {
+    fn bitor_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_or_si128(self.0, rhs.0))
@@ -777,7 +770,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn bitxor_backend(self, rhs: Self) -> Self {
+    fn bitxor_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_xor_si128(self.0, rhs.0))
@@ -801,7 +794,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn reduce_add_backend(self) -> u16 {
+    fn reduce_add_backend(self) -> u16 {
         pick! {
           if #[cfg(target_feature="sse2")] {
             // there is a horizontal add instruction on ssse3, but apparently it is very slow on some AMD CPUs
@@ -834,7 +827,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn reduce_mul_backend(self) -> u16 {
+    fn reduce_mul_backend(self) -> u16 {
         pick! {
           if #[cfg(target_feature="sse2")] {
             let high_64 = _mm_shuffle_epi32::<0b01_00_11_10>(self.0);
@@ -877,7 +870,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
+    fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_or_si128(_mm_and_si128(if_one.0, self.0), _mm_andnot_si128(self.0, if_zero.0)))
@@ -892,7 +885,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn shl_backend(self, rhs: Self) -> Self {
+    fn shl_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512bw", target_feature="avx512vl"))] {
             // Mask `rhs` to 15 to match `wrapping_shl`.
@@ -921,7 +914,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn shl_scalar_backend(self, rhs: u32) -> Self {
+    fn shl_scalar_backend(self, rhs: u32) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             // Use `rhs % 16` to perform wrapping shift and not unbounded shift.
@@ -948,7 +941,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn shr_backend(self, rhs: Self) -> Self {
+    fn shr_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512bw", target_feature="avx512vl"))] {
             // Mask `rhs` to 15 to match `wrapping_shr`.
@@ -978,7 +971,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn shr_scalar_backend(self, rhs: u32) -> Self {
+    fn shr_scalar_backend(self, rhs: u32) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             // Use `rhs % 16` to perform wrapping shift and not unbounded shift.
@@ -1005,7 +998,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn max_backend(self, rhs: Self) -> Self {
+    fn max_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse4.1")] {
             Self(_mm_max_epu16(self.0, rhs.0))
@@ -1031,7 +1024,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn min_backend(self, rhs: Self) -> Self {
+    fn min_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse4.1")] {
             Self(_mm_min_epu16(self.0, rhs.0))
@@ -1057,7 +1050,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn reduce_max_backend(self) -> u16 {
+    fn reduce_max_backend(self) -> u16 {
         pick! {
           if #[cfg(all(target_feature="ssse3", target_feature="sse4.1"))] {
             let hi64 = _mm_shuffle_epi32::<0b01_00_11_10>(self.0);
@@ -1086,7 +1079,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn reduce_min_backend(self) -> u16 {
+    fn reduce_min_backend(self) -> u16 {
         pick! {
           if #[cfg(all(target_feature="ssse3", target_feature="sse4.1"))] {
             let hi64 = _mm_shuffle_epi32::<0b01_00_11_10>(self.0);
@@ -1115,7 +1108,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn unbounded_shl_backend(self, rhs: Self) -> Self {
+    fn unbounded_shl_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512bw", target_feature="avx512vl"))] {
             cast(_mm_sllv_epi16(self.0, rhs.0))
@@ -1141,7 +1134,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn unbounded_shl_scalar_backend(self, rhs: u32) -> Self {
+    fn unbounded_shl_scalar_backend(self, rhs: u32) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_sll_epi16(self.0, cast([rhs as u64, 0])))
@@ -1167,7 +1160,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn unbounded_shr_backend(self, rhs: Self) -> Self {
+    fn unbounded_shr_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512bw", target_feature="avx512vl"))] {
             cast(_mm_srlv_epi16(self.0, rhs.0))
@@ -1194,7 +1187,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn unbounded_shr_scalar_backend(self, rhs: u32) -> Self {
+    fn unbounded_shr_scalar_backend(self, rhs: u32) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_srl_epi16(self.0, cast([rhs as u64, 0])))
@@ -1220,7 +1213,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn saturating_add_backend(self, rhs: Self) -> Self {
+    fn saturating_add_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_adds_epu16(self.0, rhs.0))
@@ -1244,7 +1237,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn saturating_sub_backend(self, rhs: Self) -> Self {
+    fn saturating_sub_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_subs_epu16(self.0, rhs.0))
@@ -1268,14 +1261,14 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
+    fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let overflow = high.simd_ne(Self::ZERO);
         (low, overflow)
     }
 
     #[inline]
-    pub(crate) fn widening_mul_backend(self, rhs: Self) -> u32x8 {
+    fn widening_mul_backend(self, rhs: Self) -> u32x8 {
         pick! {
           if #[cfg(target_feature="avx2")] {
             let a = _mm256_cvtepu16_epi32(self.0);
@@ -1317,7 +1310,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (Self, Self) {
+    fn mul_keep_low_high_backend(self, rhs: Self) -> (Self, Self) {
         pick! {
           if #[cfg(target_feature="simd128")] {
             let low_wide_mul = u32x4_extmul_low_u16x8(self.0, rhs.0);
@@ -1383,7 +1376,7 @@ impl u16x8 {
     }
 
     #[inline]
-    pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
+    fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
             Self(_mm_mulhi_epu16(self.0, rhs.0))
@@ -1421,18 +1414,9 @@ impl u16x8 {
 }
 
 safe_target_feature! {
-// Backend of SIMD unsigned integer functions.
-//
-// It is important that only backends of public functions from
-// `src/simd_unsigned.rs` are placed in this `impl` block (no unrelated items
-// such as helper functions), because on the `generics` branch which cannot be
-// merged until Rust `v1.102.0`, this `impl` block turns into a trait
-// implementation of a `SimdUnsignedBackend` trait, meaning unrelated items
-// result in a compile error. There should be a utilities `impl` block at the
-// bottom of the file.
-impl u16x8 {
+impl SimdUnsignedBackend<u16, 8> for u16x8 {
     #[inline]
-    pub(crate) fn saturating_add_signed_backend(self, rhs: i16x8) -> Self {
+    fn saturating_add_signed_backend(self, rhs: i16x8) -> Self {
         pick! {
             if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
                 Self(vsqaddq_u16(self.0, rhs.0))
