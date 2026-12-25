@@ -199,49 +199,7 @@ impl f32x16 {
 
     #[inline]
     pub(crate) fn transpose_backend(data: [f32x16; 16]) -> [f32x16; 16] {
-        // TODO(perf): Try to add an optimized `avx512` implementation using
-        // `_mm512_unpackhi_ps`.
-
-        #[inline(always)]
-        fn transpose_column(data: &[f32x16; 16], index: usize) -> f32x16 {
-            f32x16::from_array([
-                data[0].as_array()[index],
-                data[1].as_array()[index],
-                data[2].as_array()[index],
-                data[3].as_array()[index],
-                data[4].as_array()[index],
-                data[5].as_array()[index],
-                data[6].as_array()[index],
-                data[7].as_array()[index],
-                data[8].as_array()[index],
-                data[9].as_array()[index],
-                data[10].as_array()[index],
-                data[11].as_array()[index],
-                data[12].as_array()[index],
-                data[13].as_array()[index],
-                data[14].as_array()[index],
-                data[15].as_array()[index],
-            ])
-        }
-
-        [
-            transpose_column(&data, 0),
-            transpose_column(&data, 1),
-            transpose_column(&data, 2),
-            transpose_column(&data, 3),
-            transpose_column(&data, 4),
-            transpose_column(&data, 5),
-            transpose_column(&data, 6),
-            transpose_column(&data, 7),
-            transpose_column(&data, 8),
-            transpose_column(&data, 9),
-            transpose_column(&data, 10),
-            transpose_column(&data, 11),
-            transpose_column(&data, 12),
-            transpose_column(&data, 13),
-            transpose_column(&data, 14),
-            transpose_column(&data, 15),
-        ]
+        cast(u32x16::transpose(cast(data)))
     }
 }
 }
