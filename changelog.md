@@ -52,6 +52,11 @@
 
 ### Fixed
 
+* [#416](https://github.com/Lokathor/wide/issues/416): Fix inexact range
+  reduction shared by `sin`, `cos`, `sin_cos` and `tan` on targets without fused
+  multiply-add. For large finite inputs, `f32x*` sine and cosine could return
+  values far outside `-1.0..=1.0`, and `f64x*` values slightly outside it
+
 * [#417](https://github.com/Lokathor/wide/pull/417): Fix subnormal handling in
   `ln`, `log2`, and `log10` for `f32x*` and `f64x*` inputs
 
