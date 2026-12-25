@@ -850,8 +850,9 @@ fn test_sin_cos() {
         };
 
         for value in fuzz_iter::<[T; N]>() {
-            // TODO(precision): `sin_cos` is inaccurate for large exponents. Not
-            // sure if this is acceptable or not.
+            // TODO(precision): Large finite inputs still lose too much phase
+            // accuracy for comparison with `libm` in ULPs; inputs beyond the
+            // range-reduction cutoff use the overflow fallback.
             let value = value.map(|mut value| {
                 if value.is_finite() {
                     while value.abs() > max_value {
@@ -875,9 +876,10 @@ fn test_sin_cos() {
                     actual,
                     expected,
                     max_ulp_diff = match Unsigned::BITS {
-                        // TODO(precision): For large exponents, results of
-                        // `f32xN::sin_cos` that are near zero get particularly
-                        // imprecise. Not sure if this is acceptable or not.
+                        // TODO(precision): `f32xN::sin_cos` results near zero
+                        // still need extra ULP tolerance, including for
+                        // moderate inputs, because small absolute errors span
+                        // many ULPs there.
                         32 =>
                             if expected.abs() > 0.0 && expected.abs() < 1e-4 {
                                 100
@@ -899,12 +901,12 @@ fn test_sin_cos() {
         for value in fuzz_iter::<Simd>() {
             let value = value & value.is_finite();
 
-            // TODO(bug): For large exponents, `sin_cos` returns values outside
-            // the range `-1.0..=1.0`. For example, `f32x4::sin_cos(42699336.0)`
-            // returned `(-1.3708444, -0.3932228)`.
+            // TODO(precision): Near the range-reduction cutoff, `sin_cos` can
+            // still return values outside `-1.0..=1.0`. Keep this below the
+            // limits covered by `test_sin_cos_large_finite`.
             let value = match Unsigned::BITS {
-                32 => value % 1e6,
-                64 => value % 1e12,
+                32 => value % 52_700_000.0,
+                64 => value % 5_000_000_000_000_000.0,
                 _ => unimplemented!(),
             };
 
@@ -1031,9 +1033,8 @@ fn test_tan() {
         };
 
         for value in fuzz_iter::<[T; N]>() {
-            // TODO(precision): `sin_cos`, and `tan` too as a result, is
-            // inaccurate for large exponents. Not sure if this is acceptable or
-            // not.
+            // TODO(precision): `tan` inherits `sin_cos`'s loss of phase
+            // accuracy for large finite inputs and its overflow fallback.
             let value = value.map(|mut value| {
                 if value.is_finite() {
                     while value.abs() > max_value {
@@ -1051,10 +1052,9 @@ fn test_tan() {
                     actual,
                     expected,
                     max_ulp_diff = match Unsigned::BITS {
-                        // TODO(precision) For larger exponents, `f32xN::tan` is
-                        // especially imprecise for values approaching either
-                        // zero or infinity. Not sure if this is acceptable or
-                        // not.
+                        // TODO(precision): Near zeros and poles, `f32xN::tan`
+                        // still amplifies small `sin_cos` errors enough to need
+                        // extra ULP tolerance, including for moderate inputs.
                         32 =>
                             if expected.abs() > 1e4
                                 || (expected.abs() > 0.0 && expected.abs() < 1e-4)
