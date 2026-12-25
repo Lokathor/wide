@@ -224,18 +224,7 @@ impl f64x2 {
 
     #[inline]
     pub(crate) fn transpose_backend(data: [f64x2; 2]) -> [f64x2; 2] {
-        pick! {
-          if #[cfg(any(
-            target_feature="sse2",
-            all(target_feature="neon",target_arch="aarch64"),
-            target_feature="simd128",
-          ))] {
-            [data[0].interleave_low(data[1]), data[0].interleave_high(data[1])]
-          } else {
-            let [x, y, z, w]: [f64; 4] = cast(data);
-            cast([x, z, y, w])
-          }
-        }
+        cast(u64x2::transpose(cast(data)))
     }
 }
 }
