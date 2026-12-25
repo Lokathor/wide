@@ -1461,7 +1461,23 @@ impl f32x8 {
         let y = (xa * TWO_OVER_PI).round_ties_even();
         let q: i32x8 = y.round_int();
 
-        let x = y.mul_neg_add(DP3F, y.mul_neg_add(DP2F, y.mul_neg_add(DP1F, xa)));
+        pick! {
+          if #[cfg(any(target_feature="fma", all(target_feature="neon", target_arch="aarch64")))] {
+            let x = y.mul_neg_add(DP3F, y.mul_neg_add(DP2F, y.mul_neg_add(DP1F, xa)));
+          } else {
+            // Without a fused multiply-add (relaxed-simd may not fuse either), y * DP1F
+            // would round for large y. y is a whole number, so clearing its 12 low
+            // mantissa bits leaves y_hi and y_lo with at most 12 significant bits
+            // each, and both products with DP1F (8 significant bits) are exact.
+            // y - y_hi is exact because only low bits were cleared. The leading
+            // subtraction is exact for nearby values; the low product is aligned
+            // with that difference's float grid, so its subtraction is exact too.
+            let y_hi = cast::<_, f32x8>(cast::<_, i32x8>(y) & i32x8::from(-0x1000));
+            let y_lo = y - y_hi;
+            let x = (xa - y_hi * DP1F) - y_lo * DP1F;
+            let x = y.mul_neg_add(DP3F, y.mul_neg_add(DP2F, x));
+          }
+        }
 
         let x2 = x * x;
         let mut s = polynomial_2!(x2, P0sinf, P1sinf, P2sinf) * (x * x2) + x;
