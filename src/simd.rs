@@ -12,8 +12,15 @@ use crate::{
 ///
 /// # Layout
 ///
-/// TODO(generics): Define this type's precise layout guarantees (size,
-/// alignment, what about non-power-of-two lane counts).
+/// `Simd<T, N>` has the shape of `[T]`, that is, it contains a sequence of `T`.
+///
+/// If `N` is a power of two, the size of `Simd<T, N>` is equal to the size of
+/// `[T; N]`. Otherwise, there may be padding that accepts all valid values of
+/// `T` and is guaranteed to contain valid values of `T`.
+///
+/// The alignment of `Simd<T, N>` is greater than or equal to the alignment of
+/// `T`. The alignment of `Simd<T, N>` is not guaranteed to be equal to its
+/// size.
 ///
 /// # Semantics
 ///
