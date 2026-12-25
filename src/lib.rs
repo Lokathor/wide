@@ -17,9 +17,6 @@
 
 //! A crate to help you go wide.
 //!
-//! TODO(generics): The crate-level documentation should probably be updated for
-//! the new API changes.
-//!
 //! This crate provides SIMD-compatible data types.
 //!
 //! When possible, explicit SIMD is used with all the math operations here. As a
@@ -27,6 +24,69 @@
 //! the same thing will often make LLVM notice that it should use SIMD
 //! instructions to complete the task. In the worst case, the code just becomes
 //! totally scalar (though the math is still correct, at least).
+//!
+//! # Generics
+//!
+//! All SIMD vector types are aliases to [`Simd<T, N>`], which is generic over
+//! element type `T` and lane count `N`. The sealed [`SimdElement`] trait is
+//! implemented for supported element types.
+//!
+//! Only specific lane counts are supported. The set of supported lane counts
+//! varies by element type. The sealed [`SupportsLaneCount<N>`] marker trait is
+//! used to represent this restriction. To reduce boilerplate, the trait bound
+//! `T: SupportsLaneCount<N>` implicitly guarantees that
+//! `T::Unsigned: SupportsLaneCount<N>` and `T::Signed: SupportsLaneCount<N>`
+//! hold as well.
+//!
+//! ```
+//! # use wide::{Simd, SimdElement, SupportsLaneCount};
+//! #
+//! fn generic_over_n<const N: usize>(x: Simd<f32, N>) -> Simd<f32, N>
+//! where
+//!     f32: SupportsLaneCount<N>,
+//!     // Implicitly guarantees:
+//!     // u32: SupportsLaneCount<N>,
+//!     // i32: SupportsLaneCount<N>,
+//! {
+//!     // ...
+//! #    unimplemented!()
+//! }
+//!
+//! fn generic_over_tn<T, const N: usize>(x: Simd<T, N>) -> Simd<T, N>
+//! where
+//!     T: SimdElement + SupportsLaneCount<N>,
+//!     // Implicitly guarantees:
+//!     // T::Unsigned: SupportsLaneCount<N>,
+//!     // T::Signed: SupportsLaneCount<N>,
+//! {
+//!     // ...
+//! #    unimplemented!()
+//! }
+//! ```
+//!
+//! The [`PrimitiveFloat`], [`PrimitiveInteger`], [`PrimitiveSigned`] and
+//! [`PrimitiveUnsigned`] marker traits enable functionality in [`Simd<T, N>`]
+//! that is specific to primitive floats and primitive integers.
+//!
+//! These traits do not provide functionality themselves. To access non-SIMD
+//! functionality on `T`, combine these traits with traits from a crate such as
+//! [`num-primitive`](https://crates.io/crates/num-primitive).
+//!
+//! ```
+//! # use wide::{PrimitiveFloat, Simd, SupportsLaneCount};
+//! #
+//! fn use_simd_float_functionality<T, const N: usize>(x: Simd<T, N>) -> Simd<T, N>
+//! where
+//!     T: PrimitiveFloat + SupportsLaneCount<N>,
+//! {
+//!     x.sin().mul_add(x, x).acos().exp().abs()
+//! }
+//! ```
+//!
+//! These additional marker traits for `T` only exist for specific operations:
+//!
+//! - [`HasDoubleWidth`] is required for [`Simd::widening_mul`]
+//! - [`Zeroable`] is required for [`Simd::shuffle_zeroing`]
 //!
 //! # Masks
 //!
@@ -111,34 +171,6 @@
 //!
 //! assert_eq!(reverse, f32x4::from_array([3.0, 2.0, 1.0, 0.0]));
 //! ```
-//!
-//! # NaN bit patterns
-//!
-//! Operations on SIMD vectors of floats do not make any guarantees about the
-//! specific bit-patterns of output NaN values (meaning the sign bit,
-//! quiet/signaling bit, and payload). This is unlike standard library
-//! operations on float primitives, which do define rules for what NaN bit
-//! patterns are returned.
-//!
-//! The reason for this is that enforcing guarantees would add substantial
-//! overhead to operations, and is generally not worth it.
-//!
-//! # Wrapping semantics
-//!
-//! SIMD vectors of integers treat operators as wrapping, as if [`Wrapping<T>`]
-//! was used. Thus, SIMD vectors do not implement `wrapping_*` functions,
-//! because that is the default behavior. This means there are no overflow
-//! checks, even in debug builds.
-//!
-//! The reason for this is that for most applications where SIMD is appropriate,
-//! it is "not a bug" to wrap, and even debug builds are unlikely to tolerate
-//! the loss of performance.
-//!
-//! This "no panicking" approach extends to more than just integer overflows. It
-//! is also true for things like [`f32x4::clamp`]. Even though [`f32::clamp`]
-//! panics for invalid inputs, the SIMD version does not, because it may be used
-//! with per-element branching, where invalid elements get discarded later by
-//! [`select`].
 //!
 //! # Casting
 //!

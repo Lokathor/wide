@@ -8,12 +8,51 @@ use crate::{
     simd_unsigned::TSimdUnsignedBackend, utils::Imply,
 };
 
-/// TODO(generics): Add documentation and explain how to use SIMD vectors.
+/// A SIMD vector with `N` elements of type `T`.
 ///
 /// # Layout
 ///
-/// TODO(generics): Define this type's precise layout guarantees (size,
-/// alignment, what about non-power-of-two lane counts).
+/// `Simd<T, N>` has the shape of `[T]`, that is, it contains a sequence of `T`.
+///
+/// If `N` is a power of two, the size of `Simd<T, N>` is equal to the size of
+/// `[T; N]`. Otherwise, there may be padding that accepts all valid values of
+/// `T` and is guaranteed to contain valid values of `T`.
+///
+/// The alignment of `Simd<T, N>` is greater than or equal to the alignment of
+/// `T`. The alignment of `Simd<T, N>` is not guaranteed to be equal to its
+/// size.
+///
+/// # Semantics
+///
+/// ## NaN bit patterns
+///
+/// SIMD vectors of floats make less guarantees about returned NaN bit patterns
+/// than
+/// [the guarantees Rust primitive floats make](https://doc.rust-lang.org/std/primitive.f32.html#nan-bit-patterns).
+///
+/// Arithmetic operations (such as addition) may return any NaN bit pattern,
+/// with no guarantees about when it is quiet or signaling. Non-arithmetic
+/// operations (such as `abs`) are still guaranteed to return the specific bit
+/// pattern correct for the input.
+///
+/// ## Wrapping by default
+///
+/// SIMD vectors of integers treat operators as wrapping, as if [`Wrapping<T>`]
+/// was used. Thus, SIMD vectors do not implement `wrapping_*` functions,
+/// because that is the default behavior. This means there are no overflow
+/// checks, even in debug builds.
+///
+/// The reason for this is that for most applications where SIMD is appropriate,
+/// it is "not a bug" to wrap, and even debug builds are unlikely to tolerate
+/// the loss of performance.
+///
+/// This "no panicking" approach extends to more than just integer overflows. It
+/// is also true for things like [`f32x4::clamp`]. Even though [`f32::clamp`]
+/// panics for invalid inputs, the SIMD version does not, because it may be used
+/// with per-element branching, where invalid elements get discarded later by
+/// [`Simd::select`].
+///
+/// [`Wrapping<T>`]: core::num::Wrapping
 #[repr(transparent)]
 #[derive(Clone, Copy)]
 pub struct Simd<T, const N: usize>(pub(crate) <T as TSimdBackend<T, N>>::Inner)
