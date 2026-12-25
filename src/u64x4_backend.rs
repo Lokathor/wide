@@ -335,39 +335,7 @@ impl u64x4 {
 
     #[inline]
     pub(crate) fn transpose_backend(data: [Self; 4]) -> [Self; 4] {
-        pick! {
-          if #[cfg(target_feature="avx2")] {
-            // Can this be optimized?
-            // TODO: Once unpack functions are added, remove these casts
-            let a = data[0].cast_signed().interleave_low(data[2].cast_signed());
-            let b = data[1].cast_signed().interleave_low(data[3].cast_signed());
-            let c = data[0].cast_signed().interleave_high(data[2].cast_signed());
-            let d = data[1].cast_signed().interleave_high(data[3].cast_signed());
-            [
-              a.interleave_low(b).cast_unsigned(),
-              a.interleave_high(b).cast_unsigned(),
-              c.interleave_low(d).cast_unsigned(),
-              c.interleave_high(d).cast_unsigned(),
-            ]
-          } else {
-            #[inline(always)]
-            fn transpose_column(data: &[u64x4; 4], index: usize) -> u64x4 {
-              u64x4::from_array([
-                data[0].as_array()[index],
-                data[1].as_array()[index],
-                data[2].as_array()[index],
-                data[3].as_array()[index],
-              ])
-            }
-
-            [
-              transpose_column(&data, 0),
-              transpose_column(&data, 1),
-              transpose_column(&data, 2),
-              transpose_column(&data, 3),
-            ]
-          }
-        }
+        transpose_interleaved!(data, [a b], [c d])
     }
 
     #[inline]

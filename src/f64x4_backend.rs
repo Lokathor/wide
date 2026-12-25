@@ -191,38 +191,7 @@ impl f64x4 {
 
     #[inline]
     pub(crate) fn transpose_backend(data: [f64x4; 4]) -> [f64x4; 4] {
-        pick! {
-          if #[cfg(target_feature="avx")] {
-            // Can this be optimized?
-            let a = data[0].interleave_low(data[2]);
-            let b = data[1].interleave_low(data[3]);
-            let c = data[0].interleave_high(data[2]);
-            let d = data[1].interleave_high(data[3]);
-            [
-              a.interleave_low(b),
-              a.interleave_high(b),
-              c.interleave_low(d),
-              c.interleave_high(d),
-            ]
-          } else {
-            #[inline(always)]
-            fn transpose_column(data: &[f64x4; 4], index: usize) -> f64x4 {
-              f64x4::from_array([
-                data[0].as_array()[index],
-                data[1].as_array()[index],
-                data[2].as_array()[index],
-                data[3].as_array()[index],
-              ])
-            }
-
-            [
-              transpose_column(&data, 0),
-              transpose_column(&data, 1),
-              transpose_column(&data, 2),
-              transpose_column(&data, 3),
-            ]
-          }
-        }
+        transpose_interleaved!(data, [a b], [c d])
     }
 }
 }

@@ -357,23 +357,8 @@ impl u64x2 {
 
     #[inline]
     pub(crate) fn transpose_backend(data: [Self; 2]) -> [Self; 2] {
-        pick! {
-          if #[cfg(any(
-            target_feature="sse2",
-            all(target_feature="neon",target_arch="aarch64"),
-            target_feature="simd128",
-          ))] {
-            // TODO: Remove the casts once unpack functions exist for `Self`.
-            // [data[0].interleave_low(data[1]), data[0].interleave_high(data[1])]
-            [
-              data[0].cast_signed().interleave_low(data[1].cast_signed()).cast_unsigned(),
-              data[0].cast_signed().interleave_high(data[1].cast_signed()).cast_unsigned(),
-            ]
-          } else {
-            let [x, y, z, w]: [u64; 4] = cast(data);
-            cast([x, z, y, w])
-          }
-        }
+        let [a, b] = data;
+        [a.interleave_low(b), a.interleave_high(b)]
     }
 
     #[inline]
