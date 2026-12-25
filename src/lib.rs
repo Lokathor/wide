@@ -112,34 +112,6 @@
 //! assert_eq!(reverse, f32x4::from_array([3.0, 2.0, 1.0, 0.0]));
 //! ```
 //!
-//! # NaN bit patterns
-//!
-//! Operations on SIMD vectors of floats do not make any guarantees about the
-//! specific bit-patterns of output NaN values (meaning the sign bit,
-//! quiet/signaling bit, and payload). This is unlike standard library
-//! operations on float primitives, which do define rules for what NaN bit
-//! patterns are returned.
-//!
-//! The reason for this is that enforcing guarantees would add substantial
-//! overhead to operations, and is generally not worth it.
-//!
-//! # Wrapping semantics
-//!
-//! SIMD vectors of integers treat operators as wrapping, as if [`Wrapping<T>`]
-//! was used. Thus, SIMD vectors do not implement `wrapping_*` functions,
-//! because that is the default behavior. This means there are no overflow
-//! checks, even in debug builds.
-//!
-//! The reason for this is that for most applications where SIMD is appropriate,
-//! it is "not a bug" to wrap, and even debug builds are unlikely to tolerate
-//! the loss of performance.
-//!
-//! This "no panicking" approach extends to more than just integer overflows. It
-//! is also true for things like [`f32x4::clamp`]. Even though [`f32::clamp`]
-//! panics for invalid inputs, the SIMD version does not, because it may be used
-//! with per-element branching, where invalid elements get discarded later by
-//! [`select`].
-//!
 //! # Casting
 //!
 //! The SIMD types implement the [`bytemuck::Pod`] trait, which means that it
