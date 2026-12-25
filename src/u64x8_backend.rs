@@ -148,6 +148,10 @@ impl u64x8 {
           if #[cfg(target_feature="avx512dq")] {
             // use f64 move_mask since it is the same size as i64
             _mm512_movepi64_mask(self.0) as u32
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            // narrowing both halves of each lane leaves a mask of half the width
+            let halves: [i32x8; 2] = cast(self);
+            cast::<_, u32x8>(halves.map(i16x8::from_i32x8_truncate)).to_bitmask()
           } else if #[cfg(target_feature="simd128")] {
             // narrowing 32-bit halves keeps the sign of the top one in each
             // lane, and narrowing again keeps the sign of the pair
