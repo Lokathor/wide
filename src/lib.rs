@@ -39,6 +39,8 @@
 //! hold as well.
 //!
 //! ```
+//! # use wide::{Simd, SimdElement, SupportsLaneCount};
+//! #
 //! fn generic_over_n<const N: usize>(x: Simd<f32, N>) -> Simd<f32, N>
 //! where
 //!     f32: SupportsLaneCount<N>,
@@ -71,6 +73,8 @@
 //! [`num-primitive`](https://crates.io/crates/num-primitive).
 //!
 //! ```
+//! # use wide::{PrimitiveFloat, Simd, SupportsLaneCount};
+//! #
 //! fn use_simd_float_functionality<T, const N: usize>(x: Simd<T, N>) -> Simd<T, N>
 //! where
 //!     T: PrimitiveFloat + SupportsLaneCount<N>,
