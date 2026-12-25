@@ -43,6 +43,9 @@
   `f32x*` and `f64x*` on `sse4.1`, `avx2`, `avx512f` and `simd128`, and for
   `f64x*` on targets without a SIMD path
 
+* [#436](https://github.com/Lokathor/wide/pull/436): Speed up `transpose` on
+  `avx` without `avx2` for `u32x8` and `i32x8`
+
 * [#423](https://github.com/Lokathor/wide/pull/423): Use the `relaxed-simd`
   fused multiply-add instructions on `wasm` for `mul_add`, `mul_sub`,
   `mul_neg_add` and `mul_neg_sub` of `f32x*` and `f64x*`

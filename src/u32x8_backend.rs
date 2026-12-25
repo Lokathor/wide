@@ -359,6 +359,9 @@ impl u32x8 {
               u32x8(_mm256_permute2f128_si256::<0x31>(b2, b6)),
               u32x8(_mm256_permute2f128_si256::<0x31>(b3, b7))
             ]
+          } else if #[cfg(target_feature="avx")] {
+            // floats have 256-bit registers without `avx2` too
+            cast(f32x8::transpose(cast(data)))
           } else {
             // possible todo: not sure that 128bit SIMD gives us a a lot of speedup here
 
