@@ -39,16 +39,19 @@
 * [#418](https://github.com/Lokathor/wide/pull/418): Speed up `to_bitmask` on
   `aarch64` NEON for all types except those with two 64-bit lanes
 
-* [#441](https://github.com/Lokathor/wide/pull/441),
-  [#453](https://github.com/Lokathor/wide/pull/453): Speed up `transpose` on
-  `avx512f` for 512-bit vectors with 32-bit and 64-bit lanes
+* [#435](https://github.com/Lokathor/wide/pull/435),
+  [#436](https://github.com/Lokathor/wide/pull/436),
+  [#439](https://github.com/Lokathor/wide/pull/439),
+  [#440](https://github.com/Lokathor/wide/pull/440),
+  [#441](https://github.com/Lokathor/wide/pull/441),
+  [#444](https://github.com/Lokathor/wide/pull/444),
+  [#453](https://github.com/Lokathor/wide/pull/453),
+  [#454](https://github.com/Lokathor/wide/pull/454): Speed up `transpose` for
+  nearly all types and targets
 
 * [#419](https://github.com/Lokathor/wide/pull/419): Speed up `to_bitmask` on
   `simd128` for `u16x16`, `u16x32`, `u32x8`, `u32x16`, `u64x4`, `u64x8` and the
   float types built on them
-
-* [#440](https://github.com/Lokathor/wide/pull/440): Speed up `transpose` on
-  `sse2` without `avx` and on `simd128` for `u64x4`, `i64x4` and `f64x4`
 
 * [#449](https://github.com/Lokathor/wide/pull/449): Speed up `reduce_max` and
   `reduce_min` on `simd128` for 16-bit and 32-bit integer vectors
@@ -61,16 +64,9 @@
   `max`, `clamp`, `saturating_add` and `saturating_sub`, on `simd128` for
   `u64x*`
 
-* [#439](https://github.com/Lokathor/wide/pull/439): Speed up `transpose` for
-  `u8x16` and `i8x16`, and on `aarch64` NEON and `simd128` for `u32x4` and
-  `i32x4`
-
 * [#422](https://github.com/Lokathor/wide/pull/422): Speed up `round` for
   `f32x*` and `f64x*` on `sse4.1`, `avx2`, `avx512f` and `simd128`, and for
   `f64x*` on targets without a SIMD path
-
-* [#436](https://github.com/Lokathor/wide/pull/436): Speed up `transpose` on
-  `avx` without `avx2` for `u32x8` and `i32x8`
 
 * [#452](https://github.com/Lokathor/wide/pull/452): Use the `relaxed-simd`
   truncation instruction on `wasm` for `fast_trunc_int` and `fast_round_int` of
@@ -85,17 +81,11 @@
   and `f64x*`, and for `fast_reduce_min` and `fast_reduce_max` of the types
   that build on them
 
-* [#435](https://github.com/Lokathor/wide/pull/435): Speed up `transpose` on
-  AVX-512 for `f32x8`
-
 * [#429](https://github.com/Lokathor/wide/pull/429): Optimize SIMD float
   functions `is_infinite` and `is_finite`
 
 * [#434](https://github.com/Lokathor/wide/pull/434): Speed up
   `interleave_high` on `aarch64` NEON for 8-bit and 16-bit integer vectors
-
-* [#454](https://github.com/Lokathor/wide/pull/454): Speed up `transpose` on
-  `aarch64` NEON for `u16x8` and `i16x8`
 
 ### Fixed
 

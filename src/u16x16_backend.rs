@@ -334,48 +334,7 @@ impl u16x16 {
 
     #[inline]
     pub(crate) fn transpose_backend(data: [Self; 16]) -> [Self; 16] {
-        // Can this be optimized?
-
-        #[inline(always)]
-        fn transpose_column(data: &[u16x16; 16], index: usize) -> u16x16 {
-            u16x16::from_array([
-                data[0].as_array()[index],
-                data[1].as_array()[index],
-                data[2].as_array()[index],
-                data[3].as_array()[index],
-                data[4].as_array()[index],
-                data[5].as_array()[index],
-                data[6].as_array()[index],
-                data[7].as_array()[index],
-                data[8].as_array()[index],
-                data[9].as_array()[index],
-                data[10].as_array()[index],
-                data[11].as_array()[index],
-                data[12].as_array()[index],
-                data[13].as_array()[index],
-                data[14].as_array()[index],
-                data[15].as_array()[index],
-            ])
-        }
-
-        [
-            transpose_column(&data, 0),
-            transpose_column(&data, 1),
-            transpose_column(&data, 2),
-            transpose_column(&data, 3),
-            transpose_column(&data, 4),
-            transpose_column(&data, 5),
-            transpose_column(&data, 6),
-            transpose_column(&data, 7),
-            transpose_column(&data, 8),
-            transpose_column(&data, 9),
-            transpose_column(&data, 10),
-            transpose_column(&data, 11),
-            transpose_column(&data, 12),
-            transpose_column(&data, 13),
-            transpose_column(&data, 14),
-            transpose_column(&data, 15),
-        ]
+        transpose_squares!(data, u16x8, [0 1])
     }
 
     #[inline]
