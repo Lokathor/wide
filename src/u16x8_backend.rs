@@ -1059,6 +1059,11 @@ impl u16x8 {
             let lo16 = _mm_srli_epi32::<16>(sum32);
             let sum16 = _mm_max_epu16(sum32, lo16);
             _mm_extract_epi16::<0>(sum16) as u16
+          } else if #[cfg(target_feature="simd128")] {
+            let reduce_4 = self.max(cast(cast::<_, u64x2>(self).shuffle_consts::<1, 0>()));
+            let reduce_2 = reduce_4.max(cast(cast::<_, u64x2>(reduce_4) >> 32));
+            let reduce_1 = reduce_2.max(cast(cast::<_, u32x4>(reduce_2) >> 16));
+            reduce_1.extract_const::<0>()
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             vmaxvq_u16(self.0)
           } else {
@@ -1088,6 +1093,11 @@ impl u16x8 {
             let lo16 = _mm_srli_epi32::<16>(sum32);
             let sum16 = _mm_min_epu16(sum32, lo16);
             _mm_extract_epi16::<0>(sum16) as u16
+          } else if #[cfg(target_feature="simd128")] {
+            let reduce_4 = self.min(cast(cast::<_, u64x2>(self).shuffle_consts::<1, 0>()));
+            let reduce_2 = reduce_4.min(cast(cast::<_, u64x2>(reduce_4) >> 32));
+            let reduce_1 = reduce_2.min(cast(cast::<_, u32x4>(reduce_2) >> 16));
+            reduce_1.extract_const::<0>()
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             vminvq_u16(self.0)
           } else {
