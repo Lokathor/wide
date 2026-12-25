@@ -1321,9 +1321,6 @@ macro_rules! simd_integer_backend_autofill {
         #[inline]
         #[track_caller]
         fn div_backend(self, rhs: Self) -> Self {
-            // TODO(generics): Consider making this implementation easier to
-            // optimize
-
             let self_array = self.to_array();
             let rhs_array = rhs.to_array();
 
@@ -1335,9 +1332,6 @@ macro_rules! simd_integer_backend_autofill {
         #[inline]
         #[track_caller]
         fn rem_backend(self, rhs: Self) -> Self {
-            // TODO(generics): Consider making this implementation easier to
-            // optimize
-
             let self_array = self.to_array();
             let rhs_array = rhs.to_array();
 
@@ -1349,9 +1343,6 @@ macro_rules! simd_integer_backend_autofill {
         #[inline]
         #[track_caller]
         fn saturating_div_backend(self, rhs: Self) -> Self {
-            // TODO(generics): Consider finding a way to remove the use of
-            // the closure which may lead to bad codegen
-
             let self_array = self.to_array();
             let rhs_array = rhs.to_array();
 
