@@ -909,6 +909,60 @@ impl u64x4 {
 safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl u64x4 {
+    #[inline]
+    pub(crate) fn shuffle_consts_backend<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+    >(
+        self,
+    ) -> Self {
+        if const { I0 == 0 && I1 == 1 && I2 == 2 && I3 == 3 } {
+            self
+        } else {
+            pick! {
+              if #[cfg(target_feature = "avx2")] {
+                // This code path effectively calls `_mm256_permute4x64_epi64`, but
+                // must use inline assembly instead of the intrinsic. This operation
+                // takes an `i32` constant for indices, while we have a list of
+                // `usize` constants. The intrinsic takes the constant as a
+                // const-generic parameter, which does not let us perform the format
+                // conversion due to language limitations. However, inline assembly
+                // does support arbitrary `const` blocks for values in immediates.
+
+                use core::arch::asm;
+
+                let value: __m256i = self.0;
+                let result: __m256i;
+
+                // SAFETY:
+                // - `vpermq` is guaranteed with `avx2`
+                // - This operation is `pure` because it only depends on the input
+                // - This operation is `nomem` because it only uses registers
+                // - This operation is `nostack` because it only uses registers
+                // - `result` always gets initialized
+                unsafe {
+                  asm!(
+                    "vpermq {result}, {value}, {immediate}",
+                    result = lateout(ymm_reg) result,
+                    value = in(ymm_reg) value,
+                    immediate = const {
+                      I0 | I1 << 2 | I2 << 4 | I3 << 6
+                    },
+                    options(pure, nomem, nostack),
+                  );
+                }
+
+                Self(result)
+              } else {
+                let values = self.to_array();
+                Self::from_array([values[I0], values[I1], values[I2], values[I3]])
+              }
+            }
+        }
+    }
+
     /// A helper for shuffle functions that turns indices of 64-bit lanes into
     /// byte indices that can be used with 8-bit shuffle intrinsics.
     ///
