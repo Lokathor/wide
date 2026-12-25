@@ -83,9 +83,7 @@ impl f64x2 {
     #[inline]
     pub(crate) fn simd_gt_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(target_feature="avx")] {
-            Self(_mm_cmp_pd::<{_CMP_GT_OQ}>(self.0, rhs.0))
-          } else if #[cfg(target_feature="sse2")] {
+          if #[cfg(target_feature="sse2")] {
             Self(_mm_cmpgt_pd(self.0, rhs.0))
           } else if #[cfg(target_feature="simd128")] {
             Self(f64x2_gt(self.0, rhs.0))
