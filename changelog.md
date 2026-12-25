@@ -4,7 +4,7 @@
 
 ### Added
 
-* [#XXX](https://github.com/Lokathor/wide/pull/XXX): Add SIMD float functions
+* [#442](https://github.com/Lokathor/wide/pull/442): Add SIMD float functions
   `asinh`, `acosh` and `atanh`
 
 * [#426](https://github.com/Lokathor/wide/pull/426): Add SIMD float functions
