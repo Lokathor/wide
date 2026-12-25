@@ -2,6 +2,82 @@
 
 ## Unreleased
 
+### Added
+
+* [#426](https://github.com/Lokathor/wide/pull/426): Add SIMD float functions
+  `mul_add_precise`, `mul_sub_precise`, `mul_neg_add_precise` and
+  `mul_neg_sub_precise`, which always compute the result with only one rounding
+  error
+
+* [#429](https://github.com/Lokathor/wide/pull/429): Add SIMD float functions
+  `is_subnormal` and `is_normal`
+
+* [#430](https://github.com/Lokathor/wide/pull/430): Add general-SIMD function
+  `from_bitmask`
+
+* [#413](https://github.com/Lokathor/wide/pull/413): Add the Nightly-only
+  `nightly_wasm64` cargo feature to support `wasm64` with `simd128`
+
+### Changed
+
+* [#428](https://github.com/Lokathor/wide/pull/428): **Performance Regression**.
+  Avoid premature overflows to infinity in `midpoint`. The function now behaves
+  like its scalar-float counterpart, but is slower.
+
+* [#421](https://github.com/Lokathor/wide/pull/421): Use the dedicated
+  across-lanes NEON intrinsics for `u8x16` `reduce_add`, `reduce_max` and
+  `reduce_min` and `i8x16` `reduce_max` and `reduce_min`
+
+### Performance
+
+* [#418](https://github.com/Lokathor/wide/pull/418): Speed up `to_bitmask` on
+  `aarch64` NEON for all types except those with two 64-bit lanes
+
+* [#419](https://github.com/Lokathor/wide/pull/419): Speed up `to_bitmask` on
+  `simd128` for `u16x16`, `u16x32`, `u32x8`, `u32x16`, `u64x4`, `u64x8` and the
+  float types built on them
+
+* [#420](https://github.com/Lokathor/wide/pull/420): Speed up `reduce_add` on
+  `simd128` for 8-bit and 16-bit integer vectors
+* [#422](https://github.com/Lokathor/wide/pull/422): Speed up `round` for
+  `f32x*` and `f64x*` on `sse4.1`, `avx2`, `avx512f` and `simd128`, and for
+  `f64x*` on targets without a SIMD path
+
+* [#423](https://github.com/Lokathor/wide/pull/423): Use the `relaxed-simd`
+  fused multiply-add instructions on `wasm` for `mul_add`, `mul_sub`,
+  `mul_neg_add` and `mul_neg_sub` of `f32x*` and `f64x*`
+
+* [#429](https://github.com/Lokathor/wide/pull/429): Optimize SIMD float
+  functions `is_infinite` and `is_finite`
+
+### Fixed
+
+* [#417](https://github.com/Lokathor/wide/pull/417): Fix subnormal handling in
+  `ln`, `log2`, and `log10` for `f32x*` and `f64x*` inputs
+
+* [#415](https://github.com/Lokathor/wide/pull/415): Avoid premature overflow in
+  `sinh` and `cosh` for large finite `f32x*` and `f64x*` inputs
+
+* [#431](https://github.com/Lokathor/wide/pull/431): Fix `f64xN::sqrt` returning
+  imprecise results for subnormal inputs when there is no `sse2`, `neon` nor
+  `simd128` and the `std` feature is disabled
+
+* [#425](https://github.com/Lokathor/wide/pull/425): Fix float `max`, `min`,
+  `reduce_max` and `reduce_min` propagating signaling NaNs instead of ignoring
+  them on `aarch64` targets
+
+* [#425](https://github.com/Lokathor/wide/pull/425): Fix `mul_neg_sub` returning
+  the wrong sign of `0.0` on `aarch64` targets
+
+* [#425](https://github.com/Lokathor/wide/pull/425): Fix
+  `f32xN::round_ties_even` returning the wrong sign of `0.0` on `sse2`-only
+  targets
+
+* [#425](https://github.com/Lokathor/wide/pull/425): Fix `ceil` returning the
+  wrong sign of `0.0` on the non-SIMD fallback path
+
+## 1.8.0
+
 * [#374](https://github.com/Lokathor/wide/pull/374): Bump the
   MSRV (Minimum Supported Rust Version) from `1.89` to `1.90`
 
@@ -39,8 +115,9 @@
 
 ### Changed
 
-* [#339](https://github.com/Lokathor/wide/pull/339): Rename various functions
-  (for a precise list, see the PR description)
+* [#339](https://github.com/Lokathor/wide/pull/339),
+  [#411](https://github.com/Lokathor/wide/pull/411): Rename multiple functions
+  (for a precise list, see the first PR's description)
 
 * [#355](https://github.com/Lokathor/wide/pull/355): Remove the `safe_arch`
   dependency

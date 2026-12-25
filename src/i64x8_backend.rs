@@ -459,6 +459,18 @@ safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl i64x8 {
     #[inline]
+    #[allow(dead_code)]
+    pub(crate) fn to_i32(self) -> i32x8 {
+        pick! {
+          if #[cfg(target_feature = "avx512f")] {
+            i32x8(_mm512_cvtepi64_epi32(self.0))
+          } else {
+            cast([self.0.lo.to_i32(), self.0.hi.to_i32()])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn round_float_backend(self) -> f64x8 {
         let arr: [i64; 8] = cast(self);
         cast([

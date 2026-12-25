@@ -123,6 +123,11 @@ impl SimdBackend<f64, 4> for f64x4 {
         pick! {
           if #[cfg(target_feature="avx")] {
             _mm256_movemask_pd(self.0) as u32
+          } else if #[cfg(any(
+            all(target_feature = "neon", target_arch = "aarch64"),
+            target_feature="simd128",
+          ))] {
+            cast::<f64x4, u64x4>(self).to_bitmask()
           } else {
             (self.0.hi.to_bitmask() << 2) | self.0.lo.to_bitmask()
           }
@@ -425,20 +430,84 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
 
     #[inline]
     fn is_infinite_backend(self) -> Self {
-        let shifted_inf = u64x4::from(0xFFE0000000000000);
-        let u: u64x4 = cast(self);
-        let shift_u = u << 1_u64;
-        let out = (shift_u).simd_eq(shifted_inf);
-        cast(out)
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512vl"))] {
+            Self(_mm256_castsi256_pd(_mm256_movm_epi64(_mm256_fpclass_pd_mask::<{
+              // 0x01 // QNaN
+              // 0x02 // Positive Zero
+              // 0x04 // Negative Zero
+              0x08 // Positive Infinity
+              | 0x10 // Negative Infinity
+              // 0x20 // Denormal
+              // 0x40 // Negative
+              // 0x80 // SNaN
+            }>(self.0))))
+          } else {
+            self.abs().simd_eq(Self::INFINITY)
+          }
+        }
     }
 
     #[inline]
     fn is_finite_backend(self) -> Self {
-        let shifted_exp_mask = u64x4::from(0xFFE0000000000000);
-        let u: u64x4 = cast(self);
-        let shift_u = u << 1_u64;
-        let out = !(shift_u & shifted_exp_mask).simd_eq(shifted_exp_mask);
-        cast(out)
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512vl"))] {
+            !Self(_mm256_castsi256_pd(_mm256_movm_epi64(_mm256_fpclass_pd_mask::<{
+              0x01 // QNaN
+              // 0x02 // Positive Zero
+              // 0x04 // Negative Zero
+              | 0x08 // Positive Infinity
+              | 0x10 // Negative Infinity
+              // 0x20 // Denormal
+              // 0x40 // Negative
+              | 0x80 // SNaN
+            }>(self.0))))
+          } else {
+            self.abs().simd_lt(Self::INFINITY)
+          }
+        }
+    }
+
+    #[inline]
+    fn is_subnormal_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512vl"))] {
+            Self(_mm256_castsi256_pd(_mm256_movm_epi64(_mm256_fpclass_pd_mask::<{
+              // 0x01 // QNaN
+              // 0x02 // Positive Zero
+              // 0x04 // Negative Zero
+              // 0x08 // Positive Infinity
+              // 0x10 // Negative Infinity
+              0x20 // Denormal
+              // 0x40 // Negative
+              // 0x80 // SNaN
+            }>(self.0))))
+          } else {
+            Self::from_bits(self.to_bits() + u64x4::MAX).abs()
+              .simd_lt(const { Self::splat(f64::MIN_POSITIVE.next_down()) })
+          }
+        }
+    }
+
+    #[inline]
+    fn is_normal_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512vl"))] {
+            !Self(_mm256_castsi256_pd(_mm256_movm_epi64(_mm256_fpclass_pd_mask::<{
+              0x01 // QNaN
+              | 0x02 // Positive Zero
+              | 0x04 // Negative Zero
+              | 0x08 // Positive Infinity
+              | 0x10 // Negative Infinity
+              | 0x20 // Denormal
+              // 0x40 // Negative
+              | 0x80 // SNaN
+            }>(self.0))))
+          } else {
+            Self::from_bits(self.to_bits() | Self::SIGN_MANTISSA_MASK)
+              .simd_lt(Self::from_bits(Self::SIGN_MANTISSA_MASK))
+          }
+        }
     }
 
     #[inline]
@@ -630,22 +699,7 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
     fn round_backend(self) -> Self {
         pick! {
           if #[cfg(target_feature="avx2")] {
-            const_f64_as_f64x4!(HALF_NEXT_DOWN, 0.5_f64.next_down());
-            const_f64_as_f64x4!(BOUNDS_LIMIT, 4503599627370496.0);
-
-            let self_abs = self.abs();
-
-            let adjusted_self = self_abs + Self::HALF;
-            let result_abs = Self(_mm256_round_pd::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(adjusted_self.0));
-            // The addition breaks for `0.5.next_down()` which incorrectly rounds to
-            // `1.0`. This resets the result back to `0.0`.
-            let result_abs = result_abs & self_abs.simd_ne(HALF_NEXT_DOWN);
-
-            // Large value, infinity and NaN need special handling.
-            let bounds_mask: Self = cast(_mm256_cmpgt_epi64(cast(BOUNDS_LIMIT), cast(self_abs)));
-
-            // `abs` keeps the original sign.
-            bounds_mask.abs().bitselect(result_abs, self)
+            Self(_mm256_round_pd::<{_MM_FROUND_NO_EXC | _MM_FROUND_TO_ZERO}>(self.add_signed_half_next_down().0))
           } else {
             let [a, b] = cast::<f64x4, [f64x2; 2]>(self);
             cast([a.round(), b.round()])
@@ -742,7 +796,23 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
     }
 
     #[inline]
-    fn fast_mul_add_backend(self, a: Self, b: Self) -> Self {
+    fn mul_add_precise_backend(self, a: Self, b: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx",target_feature="fma"))] {
+            Self(_mm256_fmadd_pd(self.0, a.0, b.0))
+          } else if #[cfg(target_feature="avx")] {
+            Self::software_mul_add(self, a, b)
+          } else {
+            Self(Inner {
+              lo: self.0.lo.mul_add_precise(a.0.lo, b.0.lo),
+              hi: self.0.hi.mul_add_precise(a.0.hi, b.0.hi),
+            })
+          }
+        }
+    }
+
+    #[inline]
+    fn mul_add_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx",target_feature="fma"))] {
             Self(_mm256_fmadd_pd(self.0, a.0, b.0))
@@ -751,15 +821,31 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
             (self * a) + b
           } else {
             Self(Inner {
-              lo: self.0.lo.fast_mul_add(a.0.lo, b.0.lo),
-              hi: self.0.hi.fast_mul_add(a.0.hi, b.0.hi),
+              lo: self.0.lo.mul_add(a.0.lo, b.0.lo),
+              hi: self.0.hi.mul_add(a.0.hi, b.0.hi),
             })
           }
         }
     }
 
     #[inline]
-    fn fast_mul_sub_backend(self, a: Self, b: Self) -> Self {
+    fn mul_sub_precise_backend(self, a: Self, b: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx",target_feature="fma"))] {
+            Self(_mm256_fmsub_pd(self.0, a.0, b.0))
+          } else if #[cfg(target_feature="avx")] {
+            Self::software_mul_add(self, a, -b)
+          } else {
+            Self(Inner {
+              lo: self.0.lo.mul_sub_precise(a.0.lo, b.0.lo),
+              hi: self.0.hi.mul_sub_precise(a.0.hi, b.0.hi),
+            })
+          }
+        }
+    }
+
+    #[inline]
+    fn mul_sub_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx",target_feature="fma"))] {
             Self(_mm256_fmsub_pd(self.0, a.0, b.0))
@@ -768,15 +854,31 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
             (self * a) - b
           } else {
             Self(Inner {
-              lo: self.0.lo.fast_mul_sub(a.0.lo, b.0.lo),
-              hi: self.0.hi.fast_mul_sub(a.0.hi, b.0.hi),
+              lo: self.0.lo.mul_sub(a.0.lo, b.0.lo),
+              hi: self.0.hi.mul_sub(a.0.hi, b.0.hi),
             })
           }
         }
     }
 
     #[inline]
-    fn fast_mul_neg_add_backend(self, a: Self, b: Self) -> Self {
+    fn mul_neg_add_precise_backend(self, a: Self, b: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx",target_feature="fma"))] {
+            Self(_mm256_fnmadd_pd(self.0, a.0, b.0))
+          } else if #[cfg(target_feature="avx")] {
+            Self::software_mul_add(self, -a, b)
+          } else {
+            Self(Inner {
+              lo: self.0.lo.mul_neg_add_precise(a.0.lo, b.0.lo),
+              hi: self.0.hi.mul_neg_add_precise(a.0.hi, b.0.hi),
+            })
+          }
+        }
+    }
+
+    #[inline]
+    fn mul_neg_add_backend(self, a: Self, b: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx",target_feature="fma"))] {
             Self(_mm256_fnmadd_pd(self.0, a.0, b.0))
@@ -785,15 +887,31 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
             b - (self * a)
           } else {
             Self(Inner {
-              lo: self.0.lo.fast_mul_neg_add(a.0.lo, b.0.lo),
-              hi: self.0.hi.fast_mul_neg_add(a.0.hi, b.0.hi),
+              lo: self.0.lo.mul_neg_add(a.0.lo, b.0.lo),
+              hi: self.0.hi.mul_neg_add(a.0.hi, b.0.hi),
             })
           }
         }
     }
 
     #[inline]
-    fn fast_mul_neg_sub_backend(self, a: Self, b: Self) -> Self {
+    fn mul_neg_sub_precise_backend(self, a: Self, b: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx",target_feature="fma"))] {
+            Self(_mm256_fnmsub_pd(self.0, a.0, b.0))
+          } else if #[cfg(target_feature="avx")] {
+            Self::software_mul_add(self, -a, -b)
+          } else {
+            Self(Inner {
+              lo: self.0.lo.mul_neg_sub_precise(a.0.lo, b.0.lo),
+              hi: self.0.hi.mul_neg_sub_precise(a.0.hi, b.0.hi),
+            })
+          }
+        }
+    }
+
+    #[inline]
+    fn mul_neg_sub_backend(self, a: Self, b: Self) -> Self {
         pick! {
            if #[cfg(all(target_feature="avx",target_feature="fma"))] {
              Self(_mm256_fnmsub_pd(self.0, a.0, b.0))
@@ -802,8 +920,8 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
               -(self * a) - b
             } else {
              Self(Inner {
-               lo: self.0.lo.fast_mul_neg_sub(a.0.lo, b.0.lo),
-               hi: self.0.hi.fast_mul_neg_sub(a.0.hi, b.0.hi),
+               lo: self.0.lo.mul_neg_sub(a.0.lo, b.0.lo),
+               hi: self.0.hi.mul_neg_sub(a.0.hi, b.0.hi),
              })
            }
         }
@@ -855,20 +973,20 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let ef = x1.exponent();
         let ef = mask.select(ef + f64x4::ONE, ef);
         let e1 = (ef * n).round_ties_even();
-        let yr = ef.fast_mul_sub(n, e1);
+        let yr = ef.mul_sub(n, e1);
 
-        let lg = f64x4::HALF.fast_mul_neg_add(x2, x) + lg1;
-        let x2err = (f64x4::HALF * x).fast_mul_sub(x, f64x4::HALF * x2);
-        let lg_err = f64x4::HALF.fast_mul_add(x2, lg - x) - lg1;
+        let lg = f64x4::HALF.mul_neg_add(x2, x) + lg1;
+        let x2err = (f64x4::HALF * x).mul_sub(x, f64x4::HALF * x2);
+        let lg_err = f64x4::HALF.mul_add(x2, lg - x) - lg1;
 
         let e2 = (lg * n * f64x4::LOG2_E).round_ties_even();
-        let v = lg.fast_mul_sub(n, e2 * ln2d_hi);
-        let v = e2.fast_mul_neg_add(ln2d_lo, v);
-        let v = v - (lg_err + x2err).fast_mul_sub(n, yr * f64x4::LN_2);
+        let v = lg.mul_sub(n, e2 * ln2d_hi);
+        let v = e2.mul_neg_add(ln2d_lo, v);
+        let v = v - (lg_err + x2err).mul_sub(n, yr * f64x4::LN_2);
 
         let x = v;
         let e3 = (x * f64x4::LOG2_E).round_ties_even();
-        let x = e3.fast_mul_neg_add(f64x4::LN_2, x);
+        let x = e3.mul_neg_add(f64x4::LN_2, x);
         let z = polynomial_13!(x, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13) + f64x4::ONE;
         let ee = e1 + e2 + e3;
         let ei = cast::<_, i64x4>(ee.round_int());
@@ -976,8 +1094,8 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let excess = r - max_r;
         let excess = big.select(excess, Self::ZERO);
         let scale = Self::vm_pow2n(excess);
-        let x = r.fast_mul_neg_add(LN2D_HI, self);
-        let x = r.fast_mul_neg_add(LN2D_LO, x);
+        let x = r.mul_neg_add(LN2D_HI, self);
+        let x = r.mul_neg_add(LN2D_LO, x);
         let z = polynomial_13!(x, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13);
         let n2 = Self::vm_pow2n(r_safe);
         let z = (z + Self::ONE) * scale * n2;
@@ -1026,7 +1144,7 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let fract = (self - round) * Self::LN_2;
         let fract_partial_exp2 = polynomial_8!(fract, P2, P3, P4, P5, P6, P7, P8, P9, P10);
         let fract2 = fract * fract;
-        let fract_exp2 = fract_partial_exp2.fast_mul_add(fract2, fract) + Self::ONE;
+        let fract_exp2 = fract_partial_exp2.mul_add(fract2, fract) + Self::ONE;
 
         let n2 = Self::vm_pow2n(r_safe);
         let result = fract_exp2 * scale * n2;
@@ -1045,62 +1163,44 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
 
     #[inline]
     fn ln_backend(self) -> Self {
-        const_f64_as_f64x4!(HALF, 0.5);
-        const_f64_as_f64x4!(P0, 7.70838733755885391666E0);
-        const_f64_as_f64x4!(P1, 1.79368678507819816313E1);
-        const_f64_as_f64x4!(P2, 1.44989225341610930846E1);
-        const_f64_as_f64x4!(P3, 4.70579119878881725854E0);
-        const_f64_as_f64x4!(P4, 4.97494994976747001425E-1);
-        const_f64_as_f64x4!(P5, 1.01875663804580931796E-4);
-
-        const_f64_as_f64x4!(Q0, 2.31251620126765340583E1);
-        const_f64_as_f64x4!(Q1, 7.11544750618563894466E1);
-        const_f64_as_f64x4!(Q2, 8.29875266912776603211E1);
-        const_f64_as_f64x4!(Q3, 4.52279145837532221105E1);
-        const_f64_as_f64x4!(Q4, 1.12873587189167450590E1);
-        // LN2F_HI/LO from fdlibm (Freely Distributable LIBM)
-        // Sun Microsystems, Inc. https://www.netlib.org/fdlibm/
-        // e_log.c: bit-exact double-double decomposition of ln(2) for f64.
-        // Replaced the original f32-literals (0.693359375, -2.12194440e-4)
-        // which had ~10 significant digits, causing ~630 ULP error in f64 ln.
-        const_f64_as_f64x4!(LN2F_HI, f64::from_bits(0x3FE62E42FEE00000));
-        const_f64_as_f64x4!(LN2F_LO, f64::from_bits(0x3DEA39EF35793C76));
-        const_f64_as_f64x4!(VM_SQRT2, 1.414213562373095048801);
-        const_f64_as_f64x4!(VM_SMALLEST_NORMAL, 2.2250738585072014E-308);
-
-        let x1 = self;
-        let x = Self::fraction_2(x1);
-        let e = Self::exponent(x1);
-        let mask = x.simd_gt(VM_SQRT2 * HALF);
-        let x = (!mask).select(x + x, x);
-        let fe = mask.select(e + Self::ONE, e);
-        let x = x - Self::ONE;
-        let px = polynomial_5!(x, P0, P1, P2, P3, P4, P5);
-        let x2 = x * x;
-        let px = x2 * x * px;
-        let qx = polynomial_5n!(x, Q0, Q1, Q2, Q3, Q4);
-        let res = px / qx;
-        let res = fe.fast_mul_add(LN2F_LO, res);
-        let res = res + x2.fast_mul_neg_add(HALF, x);
-        let res = fe.fast_mul_add(LN2F_HI, res);
-        let overflow = !self.is_finite();
-        let underflow = x1.simd_lt(VM_SMALLEST_NORMAL);
-        let mask = overflow | underflow;
-        if !mask.any() {
-            res
-        } else {
-            let is_zero = self.is_zero_or_subnormal();
-            let res = underflow.select(Self::nan_log(), res);
-            // Note: is_zero_or_subnormal() lumps subnormals (exponent==0) with zero.
-            // Both get -Inf here. True subnormal inputs (~5e-324..2.225e-308) should
-            // produce a finite negative result, but are vanishingly rare in
-            // practice.
-            let res = is_zero.select(-Self::infinity(), res);
-            let res = overflow.select(self, res);
-            // This must come *after* overflow.blend to overwrite ln(-∞) = -∞ to NaN
-            let res = (!self.is_finite() & self.is_sign_negative()).select(Self::nan_log(), res);
-            res
+        let res = Self::ln_poly(self, Self::exponent(self));
+        let inf = Self::infinity();
+        pick! {
+            if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
+                // Positive normal f64 bit patterns are 0x0010_0000_0000_0000..=0x7FEF_FFFF_FFFF_FFFF.
+                // Adding 0x7FF0_0000_0000_0000 wraps them to i64::MIN..=-0x0020_0000_0000_0001;
+                // all other inputs (zeros, subnormals, negatives, infinities, NaNs) are > that.
+                let bits = cast::<_, i64x4>(self);
+                let shifted = bits + i64x4::splat(0x7FF0_0000_0000_0000);
+                let out_of_range = shifted.simd_gt(i64x4::splat(-0x0020_0000_0000_0001));
+                if !cast::<_, i32x8>(out_of_range).any() {
+                    return res;
+                }
+                let is_pos_sub = cast::<_, Self>(
+                    bits.simd_gt(i64x4::ZERO) & bits.simd_lt(i64x4::splat(0x0010_0000_0000_0000)),
+                );
+                let has_pos_sub = cast::<_, i32x8>(is_pos_sub).any();
+            } else {
+                const_f64_as_f64x4!(VM_SMALLEST_NORMAL, 2.2250738585072014E-308);
+                let ge_min = self.simd_ge(VM_SMALLEST_NORMAL);
+                if (ge_min & self.simd_lt(inf)).all() {
+                    return res;
+                }
+                let is_pos_sub = self.simd_gt(Self::ZERO) & !ge_min;
+                let has_pos_sub = is_pos_sub.any();
+            }
         }
+        let res = if has_pos_sub {
+            is_pos_sub.select(self.ln_subnormal_slow(is_pos_sub), res)
+        } else {
+            res
+        };
+        // Map all negative numbers (finite negatives, negative subnormals, -inf)
+        // to all-1s NaN while preserving +-0.0, positive lanes, +inf, and NaN.
+        let x = self | self.simd_lt(Self::ZERO);
+        let res = x.simd_eq(Self::ZERO).select(-inf, res);
+        // x < +inf holds for +normal, +subnormal, and +-0.0; +inf and all NaNs take x.
+        x.simd_lt(inf).select(res, x)
     }
 
     #[inline]
@@ -1136,7 +1236,7 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         // Newton for 1/cbrt: x = x - (d * x^4 - x) / 3.
         let x2 = x * x;
         let x4 = x2 * x2;
-        x = x - d.fast_mul_add(x4, -x) * Self::from(1.0 / 3.0);
+        x = x - d.mul_add(x4, -x) * Self::from(1.0 / 3.0);
 
         // cbrt(d) = d * x^2, then polish
         let mut y = (d * x) * x;
@@ -1213,18 +1313,18 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let mut qx = f64x4::default();
 
         if do_big {
-            rx = x3.fast_mul_add(R3asin, x2 * R2asin)
-                + x4.fast_mul_add(R4asin, x1.fast_mul_add(R1asin, R0asin));
-            sx = x3.fast_mul_add(S3asin, x4)
-                + x2.fast_mul_add(S2asin, x1.fast_mul_add(S1asin, S0asin));
+            rx = x3.mul_add(R3asin, x2 * R2asin)
+                + x4.mul_add(R4asin, x1.mul_add(R1asin, R0asin));
+            sx = x3.mul_add(S3asin, x4)
+                + x2.mul_add(S2asin, x1.mul_add(S1asin, S0asin));
         }
         if do_small {
-            px = x3.fast_mul_add(P3asin, P0asin)
-                + x4.fast_mul_add(P4asin, x1 * P1asin)
-                + x5.fast_mul_add(P5asin, x2 * P2asin);
-            qx = x4.fast_mul_add(Q4asin, x5)
-                + x3.fast_mul_add(Q3asin, x1 * Q1asin)
-                + x2.fast_mul_add(Q2asin, Q0asin);
+            px = x3.mul_add(P3asin, P0asin)
+                + x4.mul_add(P4asin, x1 * P1asin)
+                + x5.mul_add(P5asin, x2 * P2asin);
+            qx = x4.mul_add(Q4asin, x5)
+                + x3.mul_add(Q3asin, x1 * Q1asin)
+                + x2.mul_add(Q2asin, Q0asin);
         };
 
         let vx = big.select(rx, px);
@@ -1236,11 +1336,11 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let mut z2 = f64x4::default();
         if do_big {
             let xb = (x1 + x1).sqrt();
-            z1 = xb.fast_mul_add(y1, xb);
+            z1 = xb.mul_add(y1, xb);
         }
 
         if do_small {
-            z2 = xa.fast_mul_add(y1, xa);
+            z2 = xa.mul_add(y1, xa);
         }
 
         // asin
@@ -1299,18 +1399,18 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let mut qx = f64x4::default();
 
         if do_big {
-            rx = x3.fast_mul_add(R3asin, x2 * R2asin)
-                + x4.fast_mul_add(R4asin, x1.fast_mul_add(R1asin, R0asin));
-            sx = x3.fast_mul_add(S3asin, x4)
-                + x2.fast_mul_add(S2asin, x1.fast_mul_add(S1asin, S0asin));
+            rx = x3.mul_add(R3asin, x2 * R2asin)
+                + x4.mul_add(R4asin, x1.mul_add(R1asin, R0asin));
+            sx = x3.mul_add(S3asin, x4)
+                + x2.mul_add(S2asin, x1.mul_add(S1asin, S0asin));
         }
         if do_small {
-            px = x3.fast_mul_add(P3asin, P0asin)
-                + x4.fast_mul_add(P4asin, x1 * P1asin)
-                + x5.fast_mul_add(P5asin, x2 * P2asin);
-            qx = x4.fast_mul_add(Q4asin, x5)
-                + x3.fast_mul_add(Q3asin, x1 * Q1asin)
-                + x2.fast_mul_add(Q2asin, Q0asin);
+            px = x3.mul_add(P3asin, P0asin)
+                + x4.mul_add(P4asin, x1 * P1asin)
+                + x5.mul_add(P5asin, x2 * P2asin);
+            qx = x4.mul_add(Q4asin, x5)
+                + x3.mul_add(Q3asin, x1 * Q1asin)
+                + x2.mul_add(Q2asin, Q0asin);
         };
 
         let vx = big.select(rx, px);
@@ -1322,11 +1422,11 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let mut z2 = f64x4::default();
         if do_big {
             let xb = (x1 + x1).sqrt();
-            z1 = xb.fast_mul_add(y1, xb);
+            z1 = xb.mul_add(y1, xb);
         }
 
         if do_small {
-            z2 = xa.fast_mul_add(y1, xa);
+            z2 = xa.mul_add(y1, xa);
         }
 
         // acos
@@ -1384,7 +1484,7 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let px = polynomial_4!(zz, P0atan, P1atan, P2atan, P3atan, P4atan);
         let qx = polynomial_5n!(zz, Q0atan, Q1atan, Q2atan, Q3atan, Q4atan);
 
-        let mut re = (px / qx).fast_mul_add(z * zz, z);
+        let mut re = (px / qx).mul_add(z * zz, z);
         re += s + fac;
 
         // get sign bit
@@ -1459,7 +1559,7 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let px = polynomial_4!(zz, P0atan, P1atan, P2atan, P3atan, P4atan);
         let qx = polynomial_5n!(zz, Q0atan, Q1atan, Q2atan, Q3atan, Q4atan);
 
-        let mut re = (px / qx).fast_mul_add(z * zz, z);
+        let mut re = (px / qx).mul_add(z * zz, z);
         re += s + fac;
 
         // move back in place
@@ -1503,13 +1603,13 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let y = (xa * TWO_OVER_PI).round_ties_even();
         let q = y.round_int();
 
-        let x = y.fast_mul_neg_add(DP3, y.fast_mul_neg_add(DP2, y.fast_mul_neg_add(DP1, xa)));
+        let x = y.mul_neg_add(DP3, y.mul_neg_add(DP2, y.mul_neg_add(DP1, xa)));
 
         let x2 = x * x;
         let mut s = polynomial_5!(x2, P0sin, P1sin, P2sin, P3sin, P4sin, P5sin);
         let mut c = polynomial_5!(x2, P0cos, P1cos, P2cos, P3cos, P4cos, P5cos);
-        s = (x * x2).fast_mul_add(s, x);
-        c = (x2 * x2).fast_mul_add(c, x2.fast_mul_neg_add(f64x4::from(0.5), f64x4::from(1.0)));
+        s = (x * x2).mul_add(s, x);
+        c = (x2 * x2).mul_add(c, x2.mul_neg_add(f64x4::from(0.5), f64x4::from(1.0)));
 
         let swap = !((q & i64x4::from(1)).simd_eq(i64x4::from(0)));
 
@@ -1585,19 +1685,19 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let mut qx = f64x4::default();
 
         if do_big {
-            rx = x3.fast_mul_add(R3asin, x2 * R2asin)
-                + x4.fast_mul_add(R4asin, x1.fast_mul_add(R1asin, R0asin));
-            sx = x3.fast_mul_add(S3asin, x4)
-                + x2.fast_mul_add(S2asin, x1.fast_mul_add(S1asin, S0asin));
+            rx = x3.mul_add(R3asin, x2 * R2asin)
+                + x4.mul_add(R4asin, x1.mul_add(R1asin, R0asin));
+            sx = x3.mul_add(S3asin, x4)
+                + x2.mul_add(S2asin, x1.mul_add(S1asin, S0asin));
         }
 
         if do_small {
-            px = x3.fast_mul_add(P3asin, P0asin)
-                + x4.fast_mul_add(P4asin, x1 * P1asin)
-                + x5.fast_mul_add(P5asin, x2 * P2asin);
-            qx = x4.fast_mul_add(Q4asin, x5)
-                + x3.fast_mul_add(Q3asin, x1 * Q1asin)
-                + x2.fast_mul_add(Q2asin, Q0asin);
+            px = x3.mul_add(P3asin, P0asin)
+                + x4.mul_add(P4asin, x1 * P1asin)
+                + x5.mul_add(P5asin, x2 * P2asin);
+            qx = x4.mul_add(Q4asin, x5)
+                + x3.mul_add(Q3asin, x1 * Q1asin)
+                + x2.mul_add(Q2asin, Q0asin);
         };
 
         let vx = big.select(rx, px);
@@ -1609,11 +1709,11 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let mut z2 = f64x4::default();
         if do_big {
             let xb = (x1 + x1).sqrt();
-            z1 = xb.fast_mul_add(y1, xb);
+            z1 = xb.mul_add(y1, xb);
         }
 
         if do_small {
-            z2 = xa.fast_mul_add(y1, xa);
+            z2 = xa.mul_add(y1, xa);
         }
 
         // asin
@@ -1665,8 +1765,8 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let excess = r - max_r;
         let excess = big.select(excess, Self::ZERO);
         let scale = Self::vm_pow2n(excess);
-        let x = r.fast_mul_neg_add(LN2D_HI, self);
-        let x = r.fast_mul_neg_add(LN2D_LO, x);
+        let x = r.mul_neg_add(LN2D_HI, self);
+        let x = r.mul_neg_add(LN2D_LO, x);
         let z = polynomial_13!(x, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13);
         let n2 = Self::vm_pow2n(r_safe);
         let exp_val = (z + Self::ONE) * scale * n2;
@@ -1723,10 +1823,16 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let small = a.simd_lt(f64x4::from(0.5));
         let t = a * a;
         let poly = a * polynomial_6!(t, P0, P1, P2, P3, P4, P5, P6);
-        let exp_based = {
+        let mut exp_based = {
             let e = a.exp();
             (e - Self::ONE / e) * Self::HALF
         };
+        // Avoid premature overflow when exp(|x|) overflows while sinh(|x|) = exp(|x|)/2 is still finite.
+        let large = a.simd_gt(f64x4::from(709.0));
+        if large.any() {
+            let h = (a * Self::HALF).exp();
+            exp_based = large.select(h * (h * Self::HALF), exp_based);
+        }
         let result = small.select(poly, exp_based);
         result.flipsign(self)
     }
@@ -1746,10 +1852,16 @@ impl SimdFloatBackend<f64, 4> for f64x4 {
         let small = a.simd_lt(f64x4::from(0.5));
         let t = a * a;
         let poly = polynomial_7!(t, P0, P1, P2, P3, P4, P5, P6, P7);
-        let exp_based = {
+        let mut exp_based = {
             let e = a.exp();
             (e + Self::ONE / e) * Self::HALF
         };
+        // Avoid premature overflow when exp(|x|) overflows while cosh(|x|) = exp(|x|)/2 is still finite.
+        let large = a.simd_gt(f64x4::from(709.0));
+        if large.any() {
+            let h = (a * Self::HALF).exp();
+            exp_based = large.select(h * (h * Self::HALF), exp_based);
+        }
         small.select(poly, exp_based)
     }
 
@@ -1834,12 +1946,84 @@ impl f64x4 {
         cast::<_, f64x4>(i64x4::splat(0x7FF0000000000000))
     }
     #[inline]
-    fn nan_log() -> Self {
-        cast::<_, f64x4>(i64x4::splat(0x7FF8000000000000 | 0x101 << 29))
-    }
-    #[inline]
     fn nan_pow() -> Self {
         cast::<_, f64x4>(i64x4::splat(0x7FF8000000000000 | 0x101 << 29))
+    }
+
+    #[inline(always)]
+    fn ln_poly(x1: Self, e: Self) -> Self {
+        const_f64_as_f64x4!(HALF, 0.5);
+        const_f64_as_f64x4!(P0, 7.70838733755885391666E0);
+        const_f64_as_f64x4!(P1, 1.79368678507819816313E1);
+        const_f64_as_f64x4!(P2, 1.44989225341610930846E1);
+        const_f64_as_f64x4!(P3, 4.70579119878881725854E0);
+        const_f64_as_f64x4!(P4, 4.97494994976747001425E-1);
+        const_f64_as_f64x4!(P5, 1.01875663804580931796E-4);
+
+        const_f64_as_f64x4!(Q0, 2.31251620126765340583E1);
+        const_f64_as_f64x4!(Q1, 7.11544750618563894466E1);
+        const_f64_as_f64x4!(Q2, 8.29875266912776603211E1);
+        const_f64_as_f64x4!(Q3, 4.52279145837532221105E1);
+        const_f64_as_f64x4!(Q4, 1.12873587189167450590E1);
+        // LN2F_HI/LO from fdlibm (Freely Distributable LIBM)
+        // Sun Microsystems, Inc. https://www.netlib.org/fdlibm/
+        // e_log.c: bit-exact double-double decomposition of ln(2) for f64.
+        // Replaced the original f32-literals (0.693359375, -2.12194440e-4)
+        // which had ~10 significant digits, causing ~630 ULP error in f64 ln.
+        const_f64_as_f64x4!(LN2F_HI, f64::from_bits(0x3FE62E42FEE00000));
+        const_f64_as_f64x4!(LN2F_LO, f64::from_bits(0x3DEA39EF35793C76));
+        const_f64_as_f64x4!(VM_SQRT2, 1.414213562373095048801);
+
+        let x = Self::fraction_2(x1);
+        let mask = x.simd_gt(VM_SQRT2 * HALF);
+        let x = (!mask).select(x + x, x);
+        let fe = mask.select(e + Self::ONE, e);
+        let x = x - Self::ONE;
+        let px = polynomial_5!(x, P0, P1, P2, P3, P4, P5);
+        let x2 = x * x;
+        let px = x2 * x * px;
+        let qx = polynomial_5n!(x, Q0, Q1, Q2, Q3, Q4);
+        let res = px / qx;
+        let res = fe.mul_add(LN2F_LO, res);
+        let res = res + x2.mul_neg_add(HALF, x);
+        fe.mul_add(LN2F_HI, res)
+    }
+
+    #[cfg_attr(
+        not(all(target_arch = "aarch64", target_feature = "neon")),
+        cold,
+        inline(never)
+    )]
+    #[cfg_attr(all(target_arch = "aarch64", target_feature = "neon"), inline(always))]
+    fn ln_subnormal_slow(self, is_pos_sub: Self) -> Self {
+        const_f64_as_f64x4!(SUBN_EXP_SHIFT, 1022.0);
+        // Normalize positive subnormals by 2^1022 without FP denormal arithmetic:
+        // for 0 < u <= 0x000f_ffff_ffff_ffff, f64::from_bits(u | 0x3FF0_0000_0000_0000) - 1.0 == x * 2^1022.
+        let sub_bits = cast::<_, u64x4>(self & is_pos_sub);
+        let x1 = cast::<_, Self>(sub_bits | u64x4::splat(0x3FF0_0000_0000_0000)) - Self::ONE;
+        Self::ln_poly(x1, Self::exponent(x1) - SUBN_EXP_SHIFT)
+    }
+
+
+    #[inline]
+    #[allow(dead_code)]
+    pub(crate) fn to_f32(self) -> f32x4 {
+        pick! {
+          if #[cfg(target_feature = "avx")] {
+            f32x4(_mm256_cvtpd_ps(self.0))
+          } else if #[cfg(target_feature = "sse2")] {
+            f32x4(_mm_movelh_ps(_mm_cvtpd_ps(self.0.lo.0), _mm_cvtpd_ps(self.0.hi.0)))
+          } else if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
+            f32x4(vcombine_f32(vcvt_f32_f64(self.0.lo.0), vcvt_f32_f64(self.0.hi.0)))
+          } else {
+            f32x4::from_array([
+              self.to_array()[0] as f32,
+              self.to_array()[1] as f32,
+              self.to_array()[2] as f32,
+              self.to_array()[3] as f32,
+            ])
+          }
+        }
     }
 
     #[inline]

@@ -354,6 +354,9 @@ where
     /// Equal to 2π.
     pub const TAU: Self = Self::splat(T::TAU);
 
+    pub(crate) const SIGN_MANTISSA_MASK: Simd<T::Unsigned, N> =
+        Self::splat(T::SIGN_MANTISSA_MASK_FROM_BITS).to_bits();
+
     /// Returns a [mask] that checks if each element is NaN.
     ///
     /// [mask]: crate#masks
@@ -381,6 +384,25 @@ where
     #[must_use]
     pub fn is_finite(self) -> Self {
         T::is_finite_backend(self)
+    }
+
+    /// Returns a [mask] that checks if each element is subnormal.
+    ///
+    /// [mask]: crate#masks
+    #[inline]
+    #[must_use]
+    pub fn is_subnormal(self) -> Self {
+        T::is_subnormal_backend(self)
+    }
+
+    /// Returns a [mask] that checks if each element is neither zero,
+    /// infinite, subnormal, or NaN.
+    ///
+    /// [mask]: crate#masks
+    #[inline]
+    #[must_use]
+    pub fn is_normal(self) -> Self {
+        T::is_normal_backend(self)
     }
 
     /// Returns a [mask] that checks if each element has a positive sign,
@@ -637,19 +659,23 @@ where
     /// This returns NaN when *either* argument is NaN or if a combination of
     /// +inf and -inf is provided as arguments.
     ///
-    /// This currently returns a less precise result than
-    /// [`T::midpoint`](f32::midpoint) in order to gain performance, but this
-    /// may change in a future version.
-    ///
-    /// # Non-deterministic
-    ///
-    /// The exact result of this function is non-deterministic. This means it
-    /// can vary by platform, version, and could even differ within the same
-    /// execution from one invocation to the next.
+    /// This function has special handling for both inputs near `MAX`
+    /// (avoiding overflow to infinity) and inputs near subnormals (avoiding
+    /// incorrect rounding). If you do not care about those cases, it is
+    /// faster to use either `(a + b) * 0.5` (which could overflow to
+    /// infinity) or `a * 0.5 + b * 0.5` (which could round subnormals
+    /// incorrectly) instead.
     #[inline]
     #[must_use]
     pub fn midpoint(self, other: Self) -> Self {
-        (self + other) * T::HALF
+        // This calculation can overflow, but not underflow
+        let overflowing_result = (self + other) * Self::HALF;
+        // This calculation can underflow, but not overflow
+        let underflowing_result = self * Self::HALF + other * Self::HALF;
+
+        let overflow = overflowing_result.is_infinite();
+
+        overflow.select(underflowing_result, overflowing_result)
     }
 
     /// Raw transmutation to unsigned integer vector.
@@ -841,6 +867,42 @@ where
         T::ceil_backend(self)
     }
 
+    /// Adds just under a half with the sign of each element, so that
+    /// truncating the result rounds half-way values away from `0.0`.
+    ///
+    /// Using the value below `0.5` keeps `0.5.next_down()` from rounding up
+    /// to `1.0`. Large values, infinity and NaN are unaffected by the
+    /// addition and the truncation.
+    #[allow(dead_code)]
+    #[inline]
+    #[must_use]
+    pub(crate) fn add_signed_half_next_down(self) -> Self {
+        self + (const { Self::splat(T::HALF_NEXT_DOWN) }
+            | (self & const { Self::splat(T::NEG_ZERO) }))
+    }
+
+    /// Completes `round` for backends that truncate through an integer
+    /// conversion, which only works for small values.
+    ///
+    /// `truncated` is the truncation of `self.add_signed_half_next_down()`.
+    /// This keeps the sign for results that are `-0.0`, and returns large
+    /// values, infinity and NaN as they are.
+    #[allow(dead_code)]
+    #[inline]
+    #[must_use]
+    pub(crate) fn round_from_truncated(self, truncated: Self) -> Self {
+        let self_abs_bits = self.abs().to_bits().cast_signed();
+        let in_bounds = Self::from_bits(
+            self_abs_bits
+                .simd_lt(const { Self::splat(T::ROUND_BOUNDS_LIMIT).to_bits().cast_signed() })
+                .cast_unsigned(),
+        );
+        in_bounds.bitselect(
+            truncated | (self & const { Self::splat(T::NEG_ZERO) }),
+            self,
+        )
+    }
+
     /// Returns the nearest integer to each input element. If a value is
     /// half-way between two integers, round away from `0.0`.
     ///
@@ -947,48 +1009,116 @@ where
         self - self.trunc()
     }
 
+    /// Fused multiply-add. Computes `(self * a) + b` with only one rounding
+    /// error, yielding a more accurate result than an unfused multiply-add.
+    ///
+    /// If there is hardware FMA support, this is typically faster than an
+    /// unfused multiply-add. If not, this uses a software implementation that
+    /// is a lot slower. Consider using [`mul_add`](Self::mul_add), which only
+    /// uses FMA if it is faster.
+    #[inline]
+    #[must_use]
+    pub fn mul_add_precise(self, a: Self, b: Self) -> Self {
+        T::mul_add_precise_backend(self, a, b)
+    }
+
     /// Fused multiply-add. Computes `(self * a) + b`.
     ///
     /// If there is hardware FMA support, this computes the result with only
     /// one rounding error. If not, this falls back to separate multiply and
-    /// add operations, resulting in two rounding errors.
+    /// add operations, resulting in two rounding errors. Consider using
+    /// [`mul_add_precise`](Self::mul_add_precise), which always computes the
+    /// result with only one rounding error, but is slower if there is no
+    /// hardware FMA support.
     #[inline]
     #[must_use]
-    pub fn fast_mul_add(self, a: Self, b: Self) -> Self {
-        T::fast_mul_add_backend(self, a, b)
+    pub fn mul_add(self, a: Self, b: Self) -> Self {
+        T::mul_add_backend(self, a, b)
+    }
+
+    /// Fused multiply-subtract. Computes `(self * a) - b` with only one
+    /// rounding error, yielding a more accurate result than an unfused
+    /// multiply-subtract.
+    ///
+    /// If there is hardware FMA support, this is typically faster than an
+    /// unfused multiply-subtract. If not, this uses a software implementation
+    /// that is a lot slower. Consider using [`mul_sub`](Self::mul_sub), which
+    /// only uses FMA if it is faster.
+    #[inline]
+    #[must_use]
+    pub fn mul_sub_precise(self, a: Self, b: Self) -> Self {
+        T::mul_sub_precise_backend(self, a, b)
     }
 
     /// Fused multiply-sub. Computes `(self * a) - b`.
     ///
     /// If there is hardware FMA support, this computes the result with only
     /// one rounding error. If not, this falls back to separate multiply and
-    /// add operations, resulting in two rounding errors.
+    /// add operations, resulting in two rounding errors. Consider using
+    /// [`mul_sub_precise`](Self::mul_sub_precise), which always computes the
+    /// result with only one rounding error, but is slower if there is no
+    /// hardware FMA support.
     #[inline]
     #[must_use]
-    pub fn fast_mul_sub(self, a: Self, b: Self) -> Self {
-        T::fast_mul_sub_backend(self, a, b)
+    pub fn mul_sub(self, a: Self, b: Self) -> Self {
+        T::mul_sub_backend(self, a, b)
+    }
+
+    /// Fused multiply-negate-add. Computes `-(self * a) + b` with only one
+    /// rounding error, yielding a more accurate result than an unfused
+    /// multiply-add.
+    ///
+    /// If there is hardware FMA support, this is typically faster than an
+    /// unfused multiply-add. If not, this uses a software implementation that
+    /// is a lot slower. Consider using [`mul_neg_add`](Self::mul_neg_add),
+    /// which only uses FMA if it is faster.
+    #[inline]
+    #[must_use]
+    pub fn mul_neg_add_precise(self, a: Self, b: Self) -> Self {
+        T::mul_neg_add_precise_backend(self, a, b)
     }
 
     /// Fused multiply-negate-add. Computes `-(self * a) + b`.
     ///
     /// If there is hardware FMA support, this computes the result with only
     /// one rounding error. If not, this falls back to separate multiply and
-    /// add operations, resulting in two rounding errors.
+    /// add operations, resulting in two rounding errors. Consider using
+    /// [`mul_neg_add_precise`](Self::mul_neg_add_precise), which always
+    /// computes the result with only one rounding error, but is slower if
+    /// there is no hardware FMA support.
     #[inline]
     #[must_use]
-    pub fn fast_mul_neg_add(self, a: Self, b: Self) -> Self {
-        T::fast_mul_neg_add_backend(self, a, b)
+    pub fn mul_neg_add(self, a: Self, b: Self) -> Self {
+        T::mul_neg_add_backend(self, a, b)
+    }
+
+    /// Fused multiply-negate-subtract. Computes `-(self * a) - b` with only
+    /// one rounding error, yielding a more accurate result than an unfused
+    /// multiply-subtract.
+    ///
+    /// If there is hardware FMA support, this is typically faster than an
+    /// unfused multiply-subtract. If not, this uses a software implementation
+    /// that is a lot slower. Consider using
+    /// [`mul_neg_sub`](Self::mul_neg_sub), which only uses FMA if it is
+    /// faster.
+    #[inline]
+    #[must_use]
+    pub fn mul_neg_sub_precise(self, a: Self, b: Self) -> Self {
+        T::mul_neg_sub_precise_backend(self, a, b)
     }
 
     /// Fused multiply-negate-sub. Computes `-(self * a) - b`.
     ///
     /// If there is hardware FMA support, this computes the result with only
     /// one rounding error. If not, this falls back to separate multiply and
-    /// add operations, resulting in two rounding errors.
+    /// add operations, resulting in two rounding errors. Consider using
+    /// [`mul_neg_sub_precise`](Self::mul_neg_sub_precise), which always
+    /// computes the result with only one rounding error, but is slower if
+    /// there is no hardware FMA support.
     #[inline]
     #[must_use]
-    pub fn fast_mul_neg_sub(self, a: Self, b: Self) -> Self {
-        T::fast_mul_neg_sub_backend(self, a, b)
+    pub fn mul_neg_sub(self, a: Self, b: Self) -> Self {
+        T::mul_neg_sub_backend(self, a, b)
     }
 
     /// Calculates Euclidean division, the matching function for
@@ -1375,80 +1505,6 @@ where
         self.flipsign(sign)
     }
 
-    /// Fused multiply-add. Computes `(self * a) + b`.
-    ///
-    /// If there is hardware FMA support, this computes the result with only
-    /// one rounding error. If not, this falls back to separate multiply and
-    /// add operations, resulting in two rounding errors.
-    ///
-    /// This function has been deprecated and renamed to [`fast_mul_add`]. The
-    /// name `mul_add` was problematic because the `std` function `mul_add`
-    /// has different behavior than this function.
-    ///
-    /// [`fast_mul_add`]: Self::fast_mul_add
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "1.8.0", note = "renamed to `fast_mul_add`")]
-    pub fn mul_add(self, a: Self, b: Self) -> Self {
-        self.fast_mul_add(a, b)
-    }
-
-    /// Fused multiply-sub. Computes `(self * a) - b`.
-    ///
-    /// If there is hardware FMA support, this computes the result with only
-    /// one rounding error. If not, this falls back to separate multiply and
-    /// add operations, resulting in two rounding errors.
-    ///
-    /// This function has been deprecated and renamed to [`fast_mul_sub`]. The
-    /// name `mul_sub` was problematic because the `std` function `mul_add`
-    /// has different behavior than this library's `mul_add` function.
-    ///
-    /// [`fast_mul_sub`]: Self::fast_mul_sub
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "1.8.0", note = "renamed to `fast_mul_sub`")]
-    pub fn mul_sub(self, a: Self, b: Self) -> Self {
-        self.fast_mul_sub(a, b)
-    }
-
-    /// Fused multiply-negate-add. Computes `-(self * a) + b`.
-    ///
-    /// If there is hardware FMA support, this computes the result with only
-    /// one rounding error. If not, this falls back to separate multiply and
-    /// add operations, resulting in two rounding errors.
-    ///
-    /// This function has been deprecated and renamed to [`fast_mul_neg_add`].
-    /// The name `mul_neg_add` was problematic because the `std` function
-    /// `mul_add` has different behavior than this library's `mul_add`
-    /// function.
-    ///
-    /// [`fast_mul_neg_add`]: Self::fast_mul_neg_add
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "1.8.0", note = "renamed to `fast_mul_neg_add`")]
-    pub fn mul_neg_add(self, a: Self, b: Self) -> Self {
-        self.fast_mul_neg_add(a, b)
-    }
-
-    /// Fused multiply-negate-sub. Computes `-(self * a) - b`.
-    ///
-    /// If there is hardware FMA support, this computes the result with only
-    /// one rounding error. If not, this falls back to separate multiply and
-    /// add operations, resulting in two rounding errors.
-    ///
-    /// This function has been deprecated and renamed to [`fast_mul_neg_sub`].
-    /// The name `mul_neg_sub` was problematic because the `std` function
-    /// `mul_add` has different behavior than this library's `mul_add`
-    /// function.
-    ///
-    /// [`fast_mul_neg_sub`]: Self::fast_mul_neg_sub
-    #[inline]
-    #[must_use]
-    #[deprecated(since = "1.8.0", note = "renamed to `fast_mul_neg_sub`")]
-    pub fn mul_neg_sub(self, a: Self, b: Self) -> Self {
-        self.fast_mul_neg_sub(a, b)
-    }
-
     /// Raises each element of the number `self` to the scalar floating point
     /// power `n`.
     ///
@@ -1619,6 +1675,12 @@ where
     fn is_finite_backend(self) -> Simd<T, N>;
 
     #[expect(clippy::wrong_self_convention)]
+    fn is_subnormal_backend(self) -> Simd<T, N>;
+
+    #[expect(clippy::wrong_self_convention)]
+    fn is_normal_backend(self) -> Simd<T, N>;
+
+    #[expect(clippy::wrong_self_convention)]
     fn is_sign_positive_backend(self) -> Simd<T, N>;
 
     fn recip_backend(self) -> Simd<T, N>;
@@ -1665,13 +1727,21 @@ where
 
     fn fast_trunc_int_backend(self) -> Simd<T::Signed, N>;
 
-    fn fast_mul_add_backend(self, a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N>;
+    fn mul_add_precise_backend(self, a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N>;
 
-    fn fast_mul_sub_backend(self, a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N>;
+    fn mul_add_backend(self, a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N>;
 
-    fn fast_mul_neg_add_backend(self, a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N>;
+    fn mul_sub_precise_backend(self, a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N>;
 
-    fn fast_mul_neg_sub_backend(self, a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N>;
+    fn mul_sub_backend(self, a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N>;
+
+    fn mul_neg_add_precise_backend(self, a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N>;
+
+    fn mul_neg_add_backend(self, a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N>;
+
+    fn mul_neg_sub_precise_backend(self, a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N>;
+
+    fn mul_neg_sub_backend(self, a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N>;
 
     fn powf_simd_backend(self, n: Simd<T, N>) -> Simd<T, N>;
 
@@ -1789,16 +1859,28 @@ where
     fn fast_min_backend(self, _: Self) -> Self {
         unreachable!()
     }
-    fn fast_mul_add_backend(self, _: Self, _: Self) -> Self {
+    fn mul_add_backend(self, _: Self, _: Self) -> Self {
         unreachable!()
     }
-    fn fast_mul_neg_add_backend(self, _: Self, _: Self) -> Self {
+    fn mul_neg_add_backend(self, _: Self, _: Self) -> Self {
         unreachable!()
     }
-    fn fast_mul_neg_sub_backend(self, _: Self, _: Self) -> Self {
+    fn mul_neg_sub_backend(self, _: Self, _: Self) -> Self {
         unreachable!()
     }
-    fn fast_mul_sub_backend(self, _: Self, _: Self) -> Self {
+    fn mul_sub_backend(self, _: Self, _: Self) -> Self {
+        unreachable!()
+    }
+    fn mul_add_precise_backend(self, _: Self, _: Self) -> Self {
+        unreachable!()
+    }
+    fn mul_neg_add_precise_backend(self, _: Self, _: Self) -> Self {
+        unreachable!()
+    }
+    fn mul_neg_sub_precise_backend(self, _: Self, _: Self) -> Self {
+        unreachable!()
+    }
+    fn mul_sub_precise_backend(self, _: Self, _: Self) -> Self {
         unreachable!()
     }
     fn fast_reduce_max_backend(self) -> T {
@@ -1823,6 +1905,12 @@ where
         unreachable!()
     }
     fn is_nan_backend(self) -> Self {
+        unreachable!()
+    }
+    fn is_normal_backend(self) -> Self {
+        unreachable!()
+    }
+    fn is_subnormal_backend(self) -> Self {
         unreachable!()
     }
     fn is_sign_positive_backend(self) -> Self {

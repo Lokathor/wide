@@ -98,8 +98,29 @@ impl SimdBackend<u32, 8> for u32x8 {
           if #[cfg(target_feature="avx2")] {
             // use f32 move_mask since it is the same size as i32
             _mm256_movemask_ps(cast(self.0)) as u32
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            i16x8::from_i32x8_truncate(cast(self)).to_bitmask()
+          } else if #[cfg(target_feature="simd128")] {
+            // narrowing keeps the sign of each lane
+            i16x8_bitmask(i16x8_narrow_i32x4(self.0.lo.0, self.0.hi.0)) as u32
           } else {
             self.0.lo.to_bitmask() | (self.0.hi.to_bitmask() << 4)
+          }
+        }
+    }
+
+    #[inline]
+    fn from_bitmask_backend(bitmask: u32) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512dq", target_feature = "avx512vl"))] {
+            Self(_mm256_movm_epi32(bitmask as u8))
+          } else if #[cfg(target_feature = "avx2")] {
+            const LANE_BITS: u32x8 = u32x8::from_array(
+              [1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 7],
+            );
+            (Self::splat(bitmask) & LANE_BITS).simd_ne(Self::ZERO)
+          } else {
+            cast([u32x4::from_bitmask(bitmask), u32x4::from_bitmask(bitmask >> 4)])
           }
         }
     }

@@ -260,23 +260,12 @@ impl SimdBackend<u8, 16> for u8x16 {
           } else if #[cfg(target_feature="simd128")] {
             u8x16_bitmask(self.0) as u32
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            // set all to 1 if top bit is set, else 0
-            let masked = vcltzq_s8(self.cast_signed().0);
-
-            // select the right bit out of each lane
-            let selectbit = Self::from_array([
-              1u8, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128,
-            ]).0;
-            let out = vandq_u8(masked, selectbit);
-
-            // interleave the lanes so that a 16-bit sum accumulates the bits in the right order
-            let table = Self::from_array([
-              0u8, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15,
-            ]).0;
-            let r = vqtbl1q_u8(out, table);
-
-            // horizontally add the 16-bit lanes
-            vaddvq_u16(vreinterpretq_u16_u8(r)) as u32
+            // as in `u8x64`, but with only the low 16 bits to extract
+            let mut sums = self & Self::LANE_BITS;
+            for _ in 0..3 {
+              sums = sums.pairwise_add(sums);
+            }
+            cast::<_, u16x8>(sums).extract_const::<0>() as u32
            } else {
             ((self.0.arr[0].cast_signed() < 0) as u32) |
             ((self.0.arr[1].cast_signed() < 0) as u32) << 1 |
@@ -294,6 +283,27 @@ impl SimdBackend<u8, 16> for u8x16 {
             ((self.0.arr[13].cast_signed() < 0) as u32) << 13 |
             ((self.0.arr[14].cast_signed() < 0) as u32) << 14 |
             ((self.0.arr[15].cast_signed() < 0) as u32) << 15
+          }
+        }
+    }
+
+    #[inline]
+    fn from_bitmask_backend(bitmask: u32) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512bw", target_feature = "avx512vl"))] {
+            Self(_mm_movm_epi8(bitmask as u16))
+          } else if #[cfg(target_arch = "aarch64")] {
+            const LANE_BYTES: u8x16 = u8x16::from_array(
+              [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1],
+            );
+            Self(vtstq_u8(Self(vreinterpretq_u8_u32(vdupq_n_u32(bitmask)))
+              .shuffle(LANE_BYTES).0, Self::LANE_BITS.0))
+          } else {
+            const LANE_BYTES: u8x16 = u8x16::from_array(
+              [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1],
+            );
+            (cast::<u32x4, u8x16>(u32x4::splat(bitmask)).shuffle(LANE_BYTES) & Self::LANE_BITS)
+              .simd_ne(Self::ZERO)
           }
         }
     }
@@ -915,25 +925,10 @@ impl SimdIntegerBackend<u8, 16> for u8x16 {
             let sum = _mm_add_epi8(sum, rhs);
             _mm_cvtsi128_si32(sum) as u8
           } else if #[cfg(target_feature="simd128")] {
-            let rhs = u8x16_shuffle::<8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7>(self.0, self.0);
-            let sum = u8x16_add(self.0, rhs);
-            let rhs = u8x16_shuffle::<4, 5, 6, 7, 0, 1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0>(sum, sum);
-            let sum = u8x16_add(sum, rhs);
-            let rhs = u8x16_shuffle::<2, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>(sum, sum);
-            let sum = u8x16_add(sum, rhs);
-            let rhs = u8x16_shuffle::<1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>(sum, sum);
-            let sum = u8x16_add(sum, rhs);
-            u8x16_extract_lane::<0>(sum)
+            // the low 8 bits of the sum of the pairs are the wrapping sum
+            u16x8(u16x8_extadd_pairwise_u8x16(self.0)).reduce_add() as u8
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            let rhs = vqtbl1q_u8(self.0, SHUFFLE_1.0);
-            let sum = vaddq_u8(self.0, rhs);
-            let rhs = vqtbl1q_u8(sum, SHUFFLE_2.0);
-            let sum = vaddq_u8(sum, rhs);
-            let rhs = vqtbl1q_u8(sum, SHUFFLE_3.0);
-            let sum = vaddq_u8(sum, rhs);
-            let rhs = vqtbl1q_u8(sum, SHUFFLE_4.0);
-            let sum = vaddq_u8(sum, rhs);
-            vgetq_lane_u8(sum, 0)
+            vaddvq_u8(self.0)
           } else {
             let array: [u8; 16] = cast(self);
             array.into_iter().reduce(u8::wrapping_add).unwrap()
@@ -1203,15 +1198,7 @@ impl SimdIntegerBackend<u8, 16> for u8x16 {
             let max = u8x16_max(max, rhs);
             u8x16_extract_lane::<0>(max)
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            let rhs = vqtbl1q_u8(self.0, SHUFFLE_1.0);
-            let max = vmaxq_u8(self.0, rhs);
-            let rhs = vqtbl1q_u8(max, SHUFFLE_2.0);
-            let max = vmaxq_u8(max, rhs);
-            let rhs = vqtbl1q_u8(max, SHUFFLE_3.0);
-            let max = vmaxq_u8(max, rhs);
-            let rhs = vqtbl1q_u8(max, SHUFFLE_4.0);
-            let max = vmaxq_u8(max, rhs);
-            vgetq_lane_u8(max, 0)
+            vmaxvq_u8(self.0)
           } else {
             let array: [u8; 16] = cast(self);
             array.into_iter().reduce(u8::max).unwrap()
@@ -1256,15 +1243,7 @@ impl SimdIntegerBackend<u8, 16> for u8x16 {
             let min = u8x16_min(min, rhs);
             u8x16_extract_lane::<0>(min)
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            let rhs = vqtbl1q_u8(self.0, SHUFFLE_1.0);
-            let min = vminq_u8(self.0, rhs);
-            let rhs = vqtbl1q_u8(min, SHUFFLE_2.0);
-            let min = vminq_u8(min, rhs);
-            let rhs = vqtbl1q_u8(min, SHUFFLE_3.0);
-            let min = vminq_u8(min, rhs);
-            let rhs = vqtbl1q_u8(min, SHUFFLE_4.0);
-            let min = vminq_u8(min, rhs);
-            vgetq_lane_u8(min, 0)
+            vminvq_u8(self.0)
           } else {
             let array: [u8; 16] = cast(self);
             array.into_iter().reduce(u8::min).unwrap()
@@ -1676,5 +1655,35 @@ impl u8x16 {
             }
         }
     }
+
+    /// Adds each pair of adjacent lanes, first those of `self`, then of `rhs`.
+    #[cfg(all(target_feature = "neon", target_arch = "aarch64"))]
+    #[inline]
+    pub(crate) fn pairwise_add(self, rhs: Self) -> Self {
+        Self(vpaddq_u8(self.0, rhs.0))
+    }
 }
+}
+
+impl u8x16 {
+    /// The bit of each lane within its byte of a bitmask.
+    #[allow(dead_code)]
+    pub(crate) const LANE_BITS: Self = Self::from_array([
+        1 << 0,
+        1 << 1,
+        1 << 2,
+        1 << 3,
+        1 << 4,
+        1 << 5,
+        1 << 6,
+        1 << 7,
+        1 << 0,
+        1 << 1,
+        1 << 2,
+        1 << 3,
+        1 << 4,
+        1 << 5,
+        1 << 6,
+        1 << 7,
+    ]);
 }

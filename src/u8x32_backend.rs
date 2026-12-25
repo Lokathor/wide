@@ -127,8 +127,34 @@ impl SimdBackend<u8, 32> for u8x32 {
         pick! {
           if #[cfg(target_feature="avx2")] {
             _mm256_movemask_epi8(self.0) as u32
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
+            // the repeated work is optimized away
+            u8x64::to_bitmask(cast([self; 2])) as u32
           } else {
             self.0.lo.to_bitmask() | (self.0.hi.to_bitmask() << 16)
+          }
+        }
+    }
+
+    #[inline]
+    fn from_bitmask_backend(bitmask: u32) -> Self {
+        pick! {
+          if #[cfg(all(target_feature = "avx512bw", target_feature = "avx512vl"))] {
+            Self(_mm256_movm_epi8(bitmask))
+          } else if #[cfg(target_feature = "avx2")] {
+            const LANE_BYTES: u8x32 = u8x32::from_array([
+              0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3,
+              3, 3, 3
+            ]);
+            const LANE_BITS: u8x32 = u8x32::from_array([
+              1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 7, 1 << 0, 1 << 1, 1 << 2,
+              1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 7, 1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5,
+              1 << 6, 1 << 7, 1 << 0, 1 << 1, 1 << 2, 1 << 3, 1 << 4, 1 << 5, 1 << 6, 1 << 7,
+            ]);
+            (cast::<u32x8, u8x32>(u32x8::splat(bitmask)).shuffle(LANE_BYTES) & LANE_BITS)
+              .simd_ne(Self::ZERO)
+          } else {
+            cast([u8x16::from_bitmask(bitmask), u8x16::from_bitmask(bitmask >> 16)])
           }
         }
     }
