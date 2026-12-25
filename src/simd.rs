@@ -8,7 +8,7 @@ use crate::{
     simd_unsigned::TSimdUnsignedBackend, utils::Imply,
 };
 
-/// TODO(generics): Add documentation and explain how to use SIMD vectors.
+/// A SIMD vector with `N` elements of type `T`.
 ///
 /// # Layout
 ///
