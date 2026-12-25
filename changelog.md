@@ -42,6 +42,11 @@
 
 * [#420](https://github.com/Lokathor/wide/pull/420): Speed up `reduce_add` on
   `simd128` for 8-bit and 16-bit integer vectors
+
+* [#439](https://github.com/Lokathor/wide/pull/439): Speed up `transpose` for
+  `u8x16` and `i8x16`, and on `aarch64` NEON and `simd128` for `u32x4` and
+  `i32x4`
+
 * [#422](https://github.com/Lokathor/wide/pull/422): Speed up `round` for
   `f32x*` and `f64x*` on `sse4.1`, `avx2`, `avx512f` and `simd128`, and for
   `f64x*` on targets without a SIMD path
