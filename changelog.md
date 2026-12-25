@@ -44,6 +44,9 @@
   fused multiply-add instructions on `wasm` for `mul_add`, `mul_sub`,
   `mul_neg_add` and `mul_neg_sub` of `f32x*` and `f64x*`
 
+* [#435](https://github.com/Lokathor/wide/pull/435): Speed up `transpose` on
+  AVX-512 for `f32x8`
+
 * [#429](https://github.com/Lokathor/wide/pull/429): Optimize SIMD float
   functions `is_infinite` and `is_finite`
 

@@ -169,7 +169,8 @@ impl f32x8 {
     #[inline]
     pub(crate) fn transpose_backend(data: [f32x8; 8]) -> [f32x8; 8] {
         pick! {
-          if #[cfg(target_feature="avx")] {
+          if #[cfg(all(target_feature="avx", not(target_feature="avx2")))] {
+            // only floats have 256-bit shuffles without `avx2`
             let a0 = _mm256_unpacklo_ps(data[0].0, data[1].0);
             let a1 = _mm256_unpackhi_ps(data[0].0, data[1].0);
             let a2 = _mm256_unpacklo_ps(data[2].0, data[3].0);
@@ -208,32 +209,9 @@ impl f32x8 {
               f32x8(_mm256_permute2f128_ps::<0x31>(b3, b7))
             ]
           } else {
-            // possible todo: not sure that 128bit SIMD gives us a a lot of speedup here
-
-            #[inline(always)]
-            fn transpose_column(data: &[f32x8; 8], index: usize) -> f32x8 {
-              f32x8::from_array([
-                data[0].as_array()[index],
-                data[1].as_array()[index],
-                data[2].as_array()[index],
-                data[3].as_array()[index],
-                data[4].as_array()[index],
-                data[5].as_array()[index],
-                data[6].as_array()[index],
-                data[7].as_array()[index],
-              ])
-            }
-
-            [
-              transpose_column(&data, 0),
-              transpose_column(&data, 1),
-              transpose_column(&data, 2),
-              transpose_column(&data, 3),
-              transpose_column(&data, 4),
-              transpose_column(&data, 5),
-              transpose_column(&data, 6),
-              transpose_column(&data, 7),
-            ]
+            // unlike float unpacks, integer ones can use two ports since Ice Lake
+            // https://uops.info/html-instr/VPUNPCKLDQ_YMM_YMM_YMM.html
+            cast(u32x8::transpose(cast(data)))
           }
         }
     }
