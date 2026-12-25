@@ -1015,3 +1015,24 @@ mod tests {
         assert_eq!(software_sqrt(5000.0 * 5000.0), 5000.0);
     }
 }
+
+/// Transposes a square array of vectors, given a name for each vector in its
+/// first half and then in its second.
+///
+/// Interleaving each vector with the one half the array after it moves the top
+/// bit of a lane's vector index to the bottom of its lane index, and the top
+/// bit of its lane index to the bottom of its vector index. Doing so for every
+/// bit swaps the two.
+///
+/// This is a macro since the compiler doesn't always unroll a loop over the
+/// vectors, which leaves them in memory.
+macro_rules! transpose_interleaved {
+    ($data:expr, [$($a:ident)*], [$($b:ident)*]) => {{
+        let mut data = $data;
+        for _ in 0..const { Self::LANES.ilog2() } {
+            let [$($a,)* $($b,)*] = data;
+            data = [$($a.interleave_low($b), $a.interleave_high($b),)*];
+        }
+        data
+    }};
+}
