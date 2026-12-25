@@ -52,7 +52,7 @@
 
 ### Fixed
 
-* [#416](https://github.com/Lokathor/wide/issues/416): Fix inexact range
+* [#438](https://github.com/Lokathor/wide/issues/438): Fix inexact range
   reduction shared by `sin`, `cos`, `sin_cos` and `tan` on targets without fused
   multiply-add. For large finite inputs, `f32x*` sine and cosine could return
   values far outside `-1.0..=1.0`, and `f64x*` values slightly outside it
