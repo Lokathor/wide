@@ -1,10 +1,10 @@
-use core::iter::once;
+use core::{iter::once, mem::size_of};
 
 use libm::Libm;
 use wide::{f32x4, f32x8, f32x16, f64x2, f64x4, f64x8, i32x4, i32x8, i32x16};
 
 use crate::utils::{
-    assert, assert_bit_eq, assert_eq, assert_float_eq, float_eq, for_simd_types, fuzz_iter,
+    FloatEq, assert, assert_bit_eq, assert_eq, assert_float_eq, float_eq, for_simd_types, fuzz_iter,
 };
 
 #[test]
@@ -1819,6 +1819,197 @@ fn test_tanh() {
                 "tanh({v:e}) actual: {actual:?} expected: {expected:?}"
             );
         }
+    });
+}
+
+#[test]
+fn test_inverse_hyperbolic_special_values() {
+    for_simd_types!(|T: Float, N| {
+        let zero = 0.0 as T;
+        let one = 1.0 as T;
+        let tiny = if size_of::<T>() == 4 {
+            1e-30 as T
+        } else {
+            1e-300 as T
+        };
+        let large = if size_of::<T>() == 4 {
+            1e30_f64 as T
+        } else {
+            1e200_f64 as T
+        };
+
+        // The ULP comparisons below treat -0.0 and 0.0 as equal, so check the
+        // sign of zero bit for bit.
+        for value in [-zero, zero] {
+            assert_bit_eq!(Simd::splat(value).asinh(), Simd::splat(value), dbg!(value));
+            assert_bit_eq!(Simd::splat(value).atanh(), Simd::splat(value), dbg!(value));
+        }
+
+        for value in [
+            -zero,
+            zero,
+            -one,
+            one,
+            -T::INFINITY,
+            T::INFINITY,
+            T::NAN,
+            -T::MIN_POSITIVE,
+            T::MIN_POSITIVE,
+            -T::from_bits(1),
+            T::from_bits(1),
+            -tiny,
+            tiny,
+            -1e20_f64 as T,
+            -1e160_f64 as T,
+            -large,
+            large,
+            -T::MAX,
+            T::MAX,
+        ] {
+            let expected = Simd::splat(Libm::<T>::asinh(value));
+            let actual = Simd::splat(value).asinh();
+            assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
+        }
+
+        for value in [
+            -T::INFINITY,
+            -T::MAX,
+            -1e160_f64 as T,
+            -1e20_f64 as T,
+            -1e10_f64 as T,
+            -1e4_f64 as T,
+            -2.0 as T,
+            -one,
+            zero,
+            one.next_down(),
+            one,
+            one.next_up(),
+            2.0 as T,
+            5e18 as T,
+            2e19 as T,
+            large,
+            T::MAX,
+            T::INFINITY,
+            T::NAN,
+        ] {
+            let expected = Simd::splat(Libm::<T>::acosh(value));
+            let actual = Simd::splat(value).acosh();
+            assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
+        }
+
+        for value in [
+            -T::INFINITY,
+            -T::MAX,
+            -1e160_f64 as T,
+            -1e20_f64 as T,
+            -one.next_up(),
+            -one,
+            -one.next_down(),
+            -T::MIN_POSITIVE,
+            -T::from_bits(1),
+            -tiny,
+            -zero,
+            zero,
+            tiny,
+            T::from_bits(1),
+            T::MIN_POSITIVE,
+            one.next_down(),
+            one,
+            one.next_up(),
+            T::INFINITY,
+            T::NAN,
+        ] {
+            let expected = Simd::splat(Libm::<T>::atanh(value));
+            let actual = Simd::splat(value).atanh();
+            assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
+        }
+    });
+}
+
+#[test]
+fn test_asinh() {
+    for_simd_types!(|T: Float, N| {
+        for value in fuzz_iter::<[T; N]>() {
+            let expected = Simd::from_array(value.map(Libm::<T>::asinh));
+            let actual = Simd::from_array(value).asinh();
+
+            assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
+        }
+    });
+}
+
+#[test]
+fn test_acosh() {
+    for_simd_types!(|T: Float, N| {
+        for value in fuzz_iter::<[T; N]>() {
+            // libm 0.2.16 does not return NaN for every large negative input,
+            // so domain errors are covered explicitly below and in the special-value test.
+            let value = value.map(|value| {
+                if value.is_nan() || value >= 1.0 {
+                    value
+                } else {
+                    1.0
+                }
+            });
+            let expected = Simd::from_array(value.map(Libm::<T>::acosh));
+            let actual = Simd::from_array(value).acosh();
+
+            assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
+        }
+    });
+}
+
+#[test]
+fn test_atanh() {
+    for_simd_types!(|T: Float, N| {
+        for value in fuzz_iter::<[T; N]>() {
+            let expected = Simd::from_array(value.map(Libm::<T>::atanh));
+            let actual = Simd::from_array(value).atanh();
+
+            assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
+        }
+    });
+}
+
+#[test]
+fn test_inverse_hyperbolic_dense_sweeps() {
+    const STEPS: usize = 10_000;
+
+    for_simd_types!(|T: Float, N| {
+        let mut asinh_max_ulp = 0;
+        let mut acosh_max_ulp = 0;
+        let mut atanh_max_ulp = 0;
+
+        for i in 0..=STEPS {
+            let unit = i as f64 / STEPS as f64;
+
+            let asinh_input = ((unit * 2.0 - 1.0) * 1e6) as T;
+            let asinh_expected = Libm::<T>::asinh(asinh_input);
+            let asinh_actual = Simd::splat(asinh_input).asinh().to_array()[0];
+            asinh_max_ulp = asinh_max_ulp.max(asinh_actual.ulp_diff(asinh_expected));
+
+            let acosh_input = (1.0 + unit * unit * 1e6) as T;
+            let acosh_expected = Libm::<T>::acosh(acosh_input);
+            let acosh_actual = Simd::splat(acosh_input).acosh().to_array()[0];
+            acosh_max_ulp = acosh_max_ulp.max(acosh_actual.ulp_diff(acosh_expected));
+
+            let acosh_negative_input = (-1.0 - unit * 1e6) as T;
+            let acosh_negative_actual = Simd::splat(acosh_negative_input).acosh();
+            assert_float_eq!(acosh_negative_actual, Simd::NAN, dbg!(acosh_negative_input));
+
+            let atanh_input = ((unit * 2.0 - 1.0) * 0.999) as T;
+            let atanh_expected = Libm::<T>::atanh(atanh_input);
+            let atanh_actual = Simd::splat(atanh_input).atanh().to_array()[0];
+            atanh_max_ulp = atanh_max_ulp.max(atanh_actual.ulp_diff(atanh_expected));
+        }
+
+        println!(
+            "{}x{N}: asinh {asinh_max_ulp} ULP, acosh {acosh_max_ulp} ULP, atanh {atanh_max_ulp} ULP",
+            if size_of::<T>() == 4 { "f32" } else { "f64" }
+        );
+        assert!(asinh_max_ulp <= 4, "asinh max ULP: {asinh_max_ulp}");
+        assert!(acosh_max_ulp <= 4, "acosh max ULP: {acosh_max_ulp}");
+        assert!(atanh_max_ulp <= 4, "atanh max ULP: {atanh_max_ulp}");
     });
 }
 

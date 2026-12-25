@@ -1559,6 +1559,64 @@ macro_rules! impl_simd_float {
         self.tanh_backend()
       }
 
+      /// Returns the inverse hyperbolic sine
+      /// (`ln(self + sqrt(self^2 + 1))`) for each input element.
+      ///
+      /// # Non-deterministic
+      ///
+      /// The exact result of this function is non-deterministic. This means it
+      /// can vary by platform, version, and could even differ within the same
+      /// execution from one invocation to the next.
+      #[inline]
+      #[must_use]
+      pub fn asinh(self) -> Self {
+        let magnitude = self.abs();
+        let magnitude_squared = magnitude * magnitude;
+        let moderate = (magnitude
+          + magnitude_squared / (Self::ONE + (Self::ONE + magnitude_squared).sqrt()))
+        .ln_1p();
+        // 1e19 is below sqrt(f32::MAX). Above it the correction to ln(x) + ln(2)
+        // is below either float type's precision, and avoiding x*x prevents overflow.
+        let large = magnitude.ln() + Self::LN_2;
+        magnitude.simd_gt(Self::splat(1e19 as $T)).select(large, moderate).copysign(self)
+      }
+
+      /// Returns the inverse hyperbolic cosine
+      /// (`ln(self + sqrt(self^2 - 1))`) for each input element.
+      ///
+      /// # Non-deterministic
+      ///
+      /// The exact result of this function is non-deterministic. This means it
+      /// can vary by platform, version, and could even differ within the same
+      /// execution from one invocation to the next.
+      #[inline]
+      #[must_use]
+      pub fn acosh(self) -> Self {
+        let t = self - Self::ONE;
+        let moderate = (t + (t + t + t * t).sqrt()).ln_1p();
+        // 1e19 is below sqrt(f32::MAX). Above it the correction to ln(x) + ln(2)
+        // is below either float type's precision, and avoiding t*t prevents overflow.
+        let large = self.ln() + Self::LN_2;
+        let result = self.simd_gt(Self::splat(1e19 as $T)).select(large, moderate);
+        self.simd_lt(Self::ONE).select(Self::NAN, result)
+      }
+
+      /// Returns the inverse hyperbolic tangent
+      /// (`ln((1 + self) / (1 - self)) / 2`) for each input element.
+      ///
+      /// # Non-deterministic
+      ///
+      /// The exact result of this function is non-deterministic. This means it
+      /// can vary by platform, version, and could even differ within the same
+      /// execution from one invocation to the next.
+      #[inline]
+      #[must_use]
+      pub fn atanh(self) -> Self {
+        let magnitude = self.abs();
+        (Self::HALF * ((magnitude + magnitude) / (Self::ONE - magnitude)).ln_1p())
+          .copysign(self)
+      }
+
       /// Returns a [mask] that checks if each element is infinity (either
       /// positive or negative).
       ///

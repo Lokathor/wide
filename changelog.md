@@ -4,6 +4,9 @@
 
 ### Added
 
+* [#XXX](https://github.com/Lokathor/wide/pull/XXX): Add SIMD float functions
+  `asinh`, `acosh` and `atanh`
+
 * [#426](https://github.com/Lokathor/wide/pull/426): Add SIMD float functions
   `mul_add_precise`, `mul_sub_precise`, `mul_neg_add_precise` and
   `mul_neg_sub_precise`, which always compute the result with only one rounding
