@@ -268,7 +268,7 @@ mod backend_imports {
     #[cfg(target_arch = "x86_64")]
     pub use core::arch::x86_64::*;
 
-    pub use bytemuck::{Zeroable, cast, cast_mut};
+    pub use bytemuck::{Zeroable, cast};
 
     #[allow(
         unused_imports,

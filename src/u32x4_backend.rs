@@ -382,40 +382,7 @@ impl u32x4 {
 
     #[inline]
     pub(crate) fn transpose_backend(data: [Self; 4]) -> [Self; 4] {
-        pick! {
-          if #[cfg(target_feature="sse")] {
-            let mut e0 = data[0];
-            let mut e1 = data[1];
-            let mut e2 = data[2];
-            let mut e3 = data[3];
-
-            _MM_TRANSPOSE4_PS(
-              cast_mut(&mut e0.0),
-              cast_mut(&mut e1.0),
-              cast_mut(&mut e2.0),
-              cast_mut(&mut e3.0),
-            );
-
-            [e0, e1, e2, e3]
-          } else {
-            #[inline(always)]
-            fn transpose_column(data: &[u32x4; 4], index: usize) -> u32x4 {
-              u32x4::from_array([
-                data[0].as_array()[index],
-                data[1].as_array()[index],
-                data[2].as_array()[index],
-                data[3].as_array()[index],
-              ])
-            }
-
-            [
-              transpose_column(&data, 0),
-              transpose_column(&data, 1),
-              transpose_column(&data, 2),
-              transpose_column(&data, 3),
-            ]
-          }
-        }
+        transpose_interleaved!(data, [a b], [c d])
     }
 
     #[inline]

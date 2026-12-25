@@ -529,48 +529,18 @@ impl u8x16 {
 
     #[inline]
     pub(crate) fn transpose_backend(data: [Self; 16]) -> [Self; 16] {
-        // Can this be optimized?
-
-        #[inline(always)]
-        fn transpose_column(data: &[u8x16; 16], index: usize) -> u8x16 {
-            u8x16::from_array([
-                data[0].as_array()[index],
-                data[1].as_array()[index],
-                data[2].as_array()[index],
-                data[3].as_array()[index],
-                data[4].as_array()[index],
-                data[5].as_array()[index],
-                data[6].as_array()[index],
-                data[7].as_array()[index],
-                data[8].as_array()[index],
-                data[9].as_array()[index],
-                data[10].as_array()[index],
-                data[11].as_array()[index],
-                data[12].as_array()[index],
-                data[13].as_array()[index],
-                data[14].as_array()[index],
-                data[15].as_array()[index],
-            ])
+        pick! {
+          if #[cfg(target_feature="simd128")] {
+            // interleaving neighbours leaves two transposes of pairs of lanes,
+            // which each fit in registers
+            let pairs: [[Self; 2]; 8] = cast(data);
+            let low = pairs.map(|[a, b]| a.interleave_low(b));
+            let high = pairs.map(|[a, b]| a.interleave_high(b));
+            cast([u16x8::transpose(cast(low)), u16x8::transpose(cast(high))])
+          } else {
+            transpose_interleaved!(data, [a b c d e f g h], [i j k l m n o p])
+          }
         }
-
-        [
-            transpose_column(&data, 0),
-            transpose_column(&data, 1),
-            transpose_column(&data, 2),
-            transpose_column(&data, 3),
-            transpose_column(&data, 4),
-            transpose_column(&data, 5),
-            transpose_column(&data, 6),
-            transpose_column(&data, 7),
-            transpose_column(&data, 8),
-            transpose_column(&data, 9),
-            transpose_column(&data, 10),
-            transpose_column(&data, 11),
-            transpose_column(&data, 12),
-            transpose_column(&data, 13),
-            transpose_column(&data, 14),
-            transpose_column(&data, 15),
-        ]
     }
 
     #[inline]

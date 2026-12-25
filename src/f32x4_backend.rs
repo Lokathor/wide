@@ -244,47 +244,7 @@ impl f32x4 {
 
     #[inline]
     pub(crate) fn transpose_backend(data: [f32x4; 4]) -> [f32x4; 4] {
-        pick! {
-          if #[cfg(target_feature="sse")] {
-            let mut e0 = data[0];
-            let mut e1 = data[1];
-            let mut e2 = data[2];
-            let mut e3 = data[3];
-
-            _MM_TRANSPOSE4_PS(&mut e0.0, &mut e1.0, &mut e2.0, &mut e3.0);
-
-            [e0, e1, e2, e3]
-          } else if #[cfg(any(all(target_feature="neon",target_arch="aarch64"), target_feature="simd128"))] {
-            let a = data[0].interleave_low(data[2]);
-            let b = data[1].interleave_low(data[3]);
-            let c = data[0].interleave_high(data[2]);
-            let d = data[1].interleave_high(data[3]);
-
-            [
-              a.interleave_low(b),
-              a.interleave_high(b),
-              c.interleave_low(d),
-              c.interleave_high(d),
-            ]
-          } else {
-            #[inline(always)]
-            fn transpose_column(data: &[f32x4; 4], index: usize) -> f32x4 {
-              f32x4::from_array([
-                data[0].as_array()[index],
-                data[1].as_array()[index],
-                data[2].as_array()[index],
-                data[3].as_array()[index],
-              ])
-            }
-
-            [
-              transpose_column(&data, 0),
-              transpose_column(&data, 1),
-              transpose_column(&data, 2),
-              transpose_column(&data, 3),
-            ]
-          }
-        }
+        cast(u32x4::transpose(cast(data)))
     }
 }
 }
