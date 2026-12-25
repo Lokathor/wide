@@ -262,11 +262,7 @@ impl u16x8 {
           } else if #[cfg(target_feature = "simd128")] {
             Self(u16x8_shuffle::<0, 8, 1, 9, 2, 10, 3, 11>(self.0, other.0))
           } else if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
-            let lhs = vget_low_u16(self.0);
-            let rhs = vget_low_u16(other.0);
-
-            let zipped = vzip_u16(lhs, rhs);
-            Self(vcombine_u16(zipped.0, zipped.1))
+            Self(vzip1q_u16(self.0, other.0))
           } else {
             Self::from_array([
               self.as_array()[0],
@@ -290,11 +286,7 @@ impl u16x8 {
           } else if #[cfg(target_feature = "simd128")] {
             Self(u16x8_shuffle::<4, 12, 5, 13, 6, 14, 7, 15>(self.0, other.0))
           } else if #[cfg(all(target_feature = "neon", target_arch = "aarch64"))] {
-            let lhs = vget_high_u16(self.0);
-            let rhs = vget_high_u16(other.0);
-
-            let zipped = vzip_u16(lhs, rhs);
-            Self(vcombine_u16(zipped.0, zipped.1))
+            Self(vzip2q_u16(self.0, other.0))
           } else {
             Self::from_array([
               self.as_array()[4],

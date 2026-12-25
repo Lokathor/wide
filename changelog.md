@@ -47,6 +47,9 @@
 * [#429](https://github.com/Lokathor/wide/pull/429): Optimize SIMD float
   functions `is_infinite` and `is_finite`
 
+* [#434](https://github.com/Lokathor/wide/pull/434): Speed up
+  `interleave_high` on `aarch64` NEON for 8-bit and 16-bit integer vectors
+
 ### Fixed
 
 * [#417](https://github.com/Lokathor/wide/pull/417): Fix subnormal handling in
