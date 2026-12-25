@@ -376,9 +376,6 @@ impl_formatting_trait!(core::fmt::UpperHex);
 /// Implementations of operator traits do not know whether to pick backend
 /// functions from [`SimdFloatBackend`] or [`SimdIntegerBackend`], so these
 /// functions wrap the backend functions, calling the correct one.
-///
-/// TODO(generics): Should we worry that these `if` statements won't get
-/// optimized away?
 #[expect(private_bounds)]
 impl<T, const N: usize> Simd<T, N>
 where
