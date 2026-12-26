@@ -1447,6 +1447,70 @@ fn test_shuffle_const_n4() {
 }
 
 #[test]
+fn test_shuffle_const_n4_64bit() {
+    let array = [21, 32, 43, 54];
+    let simd = u64x4::from_array(array);
+
+    // All permutations must be tested and there does not seem to be a nicer to do
+    // this
+    macro_rules! permutations {
+    ($([$I0:literal, $I1:literal, $I2:literal, $I3:literal]),* $(,)?) => {$(
+      assert_eq!(
+        simd.shuffle_consts::<$I0, $I1, $I2, $I3>(),
+        u64x4::from_array([array[$I0], array[$I1], array[$I2], array[$I3]])
+      );
+    )*};
+    ($([$I0:literal, $I1:literal, $I2:literal]),* $(,)?) => {
+      permutations!($(
+        [$I0, $I1, $I2, 0],
+        [$I0, $I1, $I2, 1],
+        [$I0, $I1, $I2, 2],
+        [$I0, $I1, $I2, 3],
+      )*);
+    };
+    ($([$I0:literal, $I1:literal]),* $(,)?) => {
+      permutations!($(
+        [$I0, $I1, 0],
+        [$I0, $I1, 1],
+        [$I0, $I1, 2],
+        [$I0, $I1, 3],
+      )*);
+    };
+    ($([$I0:literal]),* $(,)?) => {
+      permutations!($(
+        [$I0, 0],
+        [$I0, 1],
+        [$I0, 2],
+        [$I0, 3],
+      )*);
+    };
+  }
+    permutations!([0], [1], [2], [3]);
+
+    let signed = i64x4::from_array([-11, 22, -33, 44]);
+    assert_eq!(
+        signed.shuffle_consts::<3, 0, 2, 1>(),
+        i64x4::from_array([44, -11, -33, 22])
+    );
+    assert_eq!(
+        signed.shuffle_consts::<2, 2, 0, 0>(),
+        i64x4::from_array([-33, -33, -11, -11])
+    );
+
+    let float_bits = [
+        (-0.0f64).to_bits(),
+        0x7ff8_0000_0000_1234,
+        1.5f64.to_bits(),
+        0,
+    ];
+    let floats = f64x4::from_bits(u64x4::from_array(float_bits));
+    assert_eq!(
+        floats.shuffle_consts::<1, 0, 1, 2>().to_bits().to_array(),
+        [float_bits[1], float_bits[0], float_bits[1], float_bits[2]]
+    );
+}
+
+#[test]
 fn test_shuffle_zeroing() {
     for_simd_types!(|T, N| {
         // The values themselves do not matter here, as long as each lane is

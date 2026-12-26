@@ -187,6 +187,20 @@ impl f64x2 {
 }
 
 impl f64x4 {
+    /// Returns a SIMD vector whose elements are selected from `self` using
+    /// constant indices.
+    ///
+    /// If an index is out of bounds, compilation fails.
+    ///
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    #[inline]
+    #[must_use]
+    pub fn shuffle_consts<const I0: usize, const I1: usize, const I2: usize, const I3: usize>(
+        self,
+    ) -> Self {
+        Self::from_bits(self.to_bits().shuffle_consts::<I0, I1, I2, I3>())
+    }
+
     /// Raises each element of the number `self` to the corresponding element
     /// of the floating point power `n`.
     ///
@@ -649,6 +663,22 @@ impl i64x2 {
 /// The following functionality exists only for [`i64x4`], or only for
 /// particular types inconsistently.
 impl i64x4 {
+    /// Returns a SIMD vector whose elements are selected from `self` using
+    /// constant indices.
+    ///
+    /// If an index is out of bounds, compilation fails.
+    ///
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    #[inline]
+    #[must_use]
+    pub fn shuffle_consts<const I0: usize, const I1: usize, const I2: usize, const I3: usize>(
+        self,
+    ) -> Self {
+        self.cast_unsigned()
+            .shuffle_consts::<I0, I1, I2, I3>()
+            .cast_signed()
+    }
+
     /// Converts each element from [`i64`] to [`f64`].
     #[inline]
     #[must_use]
@@ -983,6 +1013,27 @@ impl u64x2 {
 /// The following functionality exists only for [`u64x4`], or only for
 /// particular types inconsistently.
 impl u64x4 {
+    /// Returns a SIMD vector whose elements are selected from `self` using
+    /// constant indices.
+    ///
+    /// If an index is out of bounds, compilation fails.
+    ///
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    #[inline]
+    #[must_use]
+    pub fn shuffle_consts<const I0: usize, const I1: usize, const I2: usize, const I3: usize>(
+        self,
+    ) -> Self {
+        const {
+            assert!(I0 < 4);
+            assert!(I1 < 4);
+            assert!(I2 < 4);
+            assert!(I3 < 4);
+        }
+
+        self.shuffle_consts_backend::<I0, I1, I2, I3>()
+    }
+
     /// `self + ((a * b) mod 2^W)`, reading only the low `W` bits of each lane of
     /// `a` and `b`. `W` must be in `1..=64`.
     #[inline]

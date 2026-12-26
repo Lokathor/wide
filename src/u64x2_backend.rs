@@ -1002,6 +1002,65 @@ impl u64x2 {
         }
     }
 
+    /// Selects two lanes from the concatenation of `a` and `b`.
+    #[cfg(any(test, not(target_feature = "avx2")))]
+    #[inline]
+    pub(crate) fn shuffle_consts_2<const I0: usize, const I1: usize>(a: Self, b: Self) -> Self {
+        const {
+            assert!(I0 < 4);
+            assert!(I1 < 4);
+        }
+
+        if const { I0 / 2 == I1 / 2 } {
+            let input = if const { I0 < 2 } { a } else { b };
+            return match const { (I0 % 2, I1 % 2) } {
+                (0, 0) => input.shuffle_consts::<0, 0>(),
+                (0, 1) => input.shuffle_consts::<0, 1>(),
+                (1, 0) => input.shuffle_consts::<1, 0>(),
+                _ => input.shuffle_consts::<1, 1>(),
+            };
+        }
+
+        pick! {
+            if #[cfg(target_feature = "simd128")] {
+                Self(u64x2_shuffle::<I0, I1>(a.0, b.0))
+            } else {
+                // Put the source of the first output lane first.
+                let (lo, hi) = if const { I0 < 2 } { (a, b) } else { (b, a) };
+                if const { I0 % 2 == 0 && I1 % 2 == 0 } {
+                    lo.interleave_low(hi)
+                } else if const { I0 % 2 == 1 && I1 % 2 == 1 } {
+                    lo.interleave_high(hi)
+                } else {
+                    pick! {
+                        if #[cfg(target_feature = "sse2")] {
+                            let lo = _mm_castsi128_pd(lo.0);
+                            let hi = _mm_castsi128_pd(hi.0);
+                            let result = if const { I0 % 2 == 0 } {
+                                _mm_shuffle_pd::<0b10>(lo, hi)
+                            } else {
+                                _mm_shuffle_pd::<0b01>(lo, hi)
+                            };
+                            Self(_mm_castpd_si128(result))
+                        } else if #[cfg(all(
+                            target_arch = "aarch64",
+                            target_feature = "neon",
+                            target_endian = "little",
+                        ))] {
+                            if const { I0 % 2 == 0 } {
+                                Self(vcombine_u64(vget_low_u64(lo.0), vget_high_u64(hi.0)))
+                            } else {
+                                Self(vextq_u64::<1>(lo.0, hi.0))
+                            }
+                        } else {
+                            Self::from_array([lo.as_array()[I0 % 2], hi.as_array()[I1 % 2]])
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// A helper for shuffle functions that turns indices of 64-bit lanes into
     /// byte indices that can be used with 8-bit shuffle intrinsics.
     ///
@@ -1107,4 +1166,29 @@ impl u64x2 {
         }))
     }
 }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::u64x2;
+
+    #[test]
+    fn test_shuffle_consts_2() {
+        let lanes = [0x0123_4567_89ab_cdef, 1 << 63, u64::MAX, 0];
+        let a = u64x2::from_array([lanes[0], lanes[1]]);
+        let b = u64x2::from_array([lanes[2], lanes[3]]);
+
+        macro_rules! permutations {
+            ($i0:literal, $($i1:literal),+) => {$(
+                assert_eq!(
+                    u64x2::shuffle_consts_2::<$i0, $i1>(a, b),
+                    u64x2::from_array([lanes[$i0], lanes[$i1]])
+                );
+            )+};
+        }
+        permutations!(0, 0, 1, 2, 3);
+        permutations!(1, 0, 1, 2, 3);
+        permutations!(2, 0, 1, 2, 3);
+        permutations!(3, 0, 1, 2, 3);
+    }
 }
