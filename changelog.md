@@ -50,6 +50,9 @@
 * [#440](https://github.com/Lokathor/wide/pull/440): Speed up `transpose` on
   `sse2` without `avx` and on `simd128` for `u64x4`, `i64x4` and `f64x4`
 
+* [#449](https://github.com/Lokathor/wide/pull/449): Speed up `reduce_max` and
+  `reduce_min` on `simd128` for 16-bit and 32-bit integer vectors
+
 * [#420](https://github.com/Lokathor/wide/pull/420): Speed up `reduce_add` on
   `simd128` for 8-bit and 16-bit integer vectors
 
