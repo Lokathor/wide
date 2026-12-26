@@ -1036,3 +1036,37 @@ macro_rules! transpose_interleaved {
         data
     }};
 }
+
+/// Transposes a big square of vectors by cutting it into smaller ones.
+///
+/// The macro takes the indices of the small squares along one side, so `[0 1]`
+/// cuts it into 2x2 of them. Each one is transposed as `$Square` vectors (`A`
+/// becomes `A'`), and squares swap places across the diagonal:
+///
+/// ```text
+/// +---+---+      +----+----+
+/// | A | B |      | A' | C' |
+/// +---+---+  ->  +----+----+
+/// | C | D |      | B' | D' |
+/// +---+---+      +----+----+
+/// ```
+///
+/// This is a macro since the compiler doesn't always unroll loops over the
+/// squares or inline closures that transpose them.
+macro_rules! transpose_squares {
+    ($data:expr, $Square:ident, $indices:tt) => {
+        transpose_squares!(@columns $data, $Square, $indices, $indices)
+    };
+    (@columns $data:expr, $Square:ident, [$($x:tt)*], $indices:tt) => {{
+        const SIDE: usize = [$($x),*].len();
+        // `rows[y][lane][x]` is a row of the square at `x`, `y`
+        type Rows = [[[$Square; SIDE]; $Square::LANES as usize]; SIDE];
+
+        let rows: Rows = cast($data);
+        cast::<Rows, _>([$(transpose_squares!(@column rows, $Square, $x, $indices)),*])
+    }};
+    (@column $rows:ident, $Square:ident, $x:tt, [$($y:tt)*]) => {{
+        let squares = [$($Square::transpose($rows[$y].map(|row| row[$x]))),*];
+        core::array::from_fn(|lane| [$(squares[$y][lane]),*])
+    }};
+}
