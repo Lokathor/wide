@@ -1024,6 +1024,16 @@ mod tests {
 /// bit of its lane index to the bottom of its vector index. Doing so for every
 /// bit swaps the two.
 ///
+/// Use this macro for:
+///
+/// * 128-bit vectors
+/// * 256-bit vectors with 4 lanes
+/// * 512-bit vectors with 8 lanes on AVX-512
+///
+/// Use `transpose_squares!` for all others. Moving lanes between the 128-bit
+/// halves of a vector is slow. Squares do it twice per vector, and this macro
+/// would do it in each of its three or more rounds.
+///
 /// This is a macro since the compiler doesn't always unroll a loop over the
 /// vectors, which leaves them in memory.
 macro_rules! transpose_interleaved {
@@ -1033,5 +1043,39 @@ macro_rules! transpose_interleaved {
             [$($a,)* $($b,)*] = [$($a.interleave_low($b), $a.interleave_high($b),)*];
         }
         [$($a,)* $($b,)*]
+    }};
+}
+
+/// Transposes a big square of vectors by cutting it into smaller ones.
+///
+/// The macro takes the indices of the small squares along one side, so `[0 1]`
+/// cuts it into 2x2 of them. Each one is transposed as `$Square` vectors (`A`
+/// becomes `A'`), and squares swap places across the diagonal:
+///
+/// ```text
+/// +---+---+      +----+----+
+/// | A | B |      | A' | C' |
+/// +---+---+  ->  +----+----+
+/// | C | D |      | B' | D' |
+/// +---+---+      +----+----+
+/// ```
+///
+/// This is a macro since the compiler doesn't always unroll loops over the
+/// squares or inline closures that transpose them.
+macro_rules! transpose_squares {
+    ($data:expr, $Square:ident, $indices:tt) => {
+        transpose_squares!(@columns $data, $Square, $indices, $indices)
+    };
+    (@columns $data:expr, $Square:ident, [$($x:tt)*], $indices:tt) => {{
+        const SIDE: usize = [$($x),*].len();
+        // `rows[y][lane][x]` is a row of the square at `x`, `y`
+        type Rows = [[[$Square; SIDE]; $Square::LANES as usize]; SIDE];
+
+        let rows: Rows = cast($data);
+        cast::<Rows, _>([$(transpose_squares!(@column rows, $Square, $x, $indices)),*])
+    }};
+    (@column $rows:ident, $Square:ident, $x:tt, [$($y:tt)*]) => {{
+        let squares = [$($Square::transpose($rows[$y].map(|row| row[$x]))),*];
+        core::array::from_fn(|lane| [$(squares[$y][lane]),*])
     }};
 }

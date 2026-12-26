@@ -191,6 +191,7 @@ impl f64x4 {
 
     #[inline]
     pub(crate) fn transpose_backend(data: [f64x4; 4]) -> [f64x4; 4] {
+        // With 4 lanes, squares of `f64x2` would need the same shuffles.
         transpose_interleaved!(data, [a b], [c d])
     }
 }

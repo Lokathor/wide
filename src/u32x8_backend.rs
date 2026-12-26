@@ -363,32 +363,7 @@ impl u32x8 {
             // floats have 256-bit registers without `avx2` too
             cast(f32x8::transpose(cast(data)))
           } else {
-            // possible todo: not sure that 128bit SIMD gives us a a lot of speedup here
-
-            #[inline(always)]
-            fn transpose_column(data: &[u32x8; 8], index: usize) -> u32x8 {
-              u32x8::from_array([
-                data[0].as_array()[index],
-                data[1].as_array()[index],
-                data[2].as_array()[index],
-                data[3].as_array()[index],
-                data[4].as_array()[index],
-                data[5].as_array()[index],
-                data[6].as_array()[index],
-                data[7].as_array()[index],
-              ])
-            }
-
-            [
-              transpose_column(&data, 0),
-              transpose_column(&data, 1),
-              transpose_column(&data, 2),
-              transpose_column(&data, 3),
-              transpose_column(&data, 4),
-              transpose_column(&data, 5),
-              transpose_column(&data, 6),
-              transpose_column(&data, 7),
-            ]
+            transpose_squares!(data, u32x4, [0 1])
           }
         }
     }
