@@ -952,19 +952,70 @@ impl u64x8 {
         } else {
             pick! {
               if #[cfg(target_feature="avx512f")] {
-                let indices = const {
-                  Self::from_array([
-                    I0 as u64, I1 as u64, I2 as u64, I3 as u64,
-                    I4 as u64, I5 as u64, I6 as u64, I7 as u64,
-                  ])
-                };
-                Self(_mm512_permutexvar_epi64(indices.0, self.0))
+                use core::arch::asm;
+
+                let value = self.0;
+                let result: __m512i;
+                // As in u64x4, inline asm lets us compute the immediate from
+                // const parameters on stable Rust.
+                // SAFETY: AVX-512F guarantees these instructions. Each asm
+                // only uses registers and always writes its output.
+                unsafe {
+                  if const {
+                    I0 / 2 == 0 && I1 / 2 == 0 && I2 / 2 == 1 && I3 / 2 == 1
+                    && I4 / 2 == 2 && I5 / 2 == 2 && I6 / 2 == 3 && I7 / 2 == 3
+                  } {
+                    // Select independently within each 128-bit pair.
+                    asm!(
+                      "vpermilpd {result}, {value}, {immediate}",
+                      result = lateout(zmm_reg) result,
+                      value = in(zmm_reg) value,
+                      immediate = const {
+                        (I0 % 2) | (I1 % 2) << 1 | (I2 % 2) << 2 | (I3 % 2) << 3
+                        | (I4 % 2) << 4 | (I5 % 2) << 5 | (I6 % 2) << 6 | (I7 % 2) << 7
+                      },
+                      options(pure, nomem, nostack, preserves_flags),
+                    );
+                  } else if const {
+                    I0.is_multiple_of(2) && I1 == I0 + 1 && I2.is_multiple_of(2) && I3 == I2 + 1
+                    && I4.is_multiple_of(2) && I5 == I4 + 1 && I6.is_multiple_of(2) && I7 == I6 + 1
+                  } {
+                    // Move whole 128-bit pairs, including across 256-bit halves.
+                    asm!(
+                      "vshufi64x2 {result}, {value}, {value}, {immediate}",
+                      result = lateout(zmm_reg) result,
+                      value = in(zmm_reg) value,
+                      immediate = const { (I0 / 2) | (I2 / 2) << 2 | (I4 / 2) << 4 | (I6 / 2) << 6 },
+                      options(pure, nomem, nostack, preserves_flags),
+                    );
+                  } else if const {
+                    I0 < 4 && I1 < 4 && I2 < 4 && I3 < 4
+                    && I4 == I0 + 4 && I5 == I1 + 4 && I6 == I2 + 4 && I7 == I3 + 4
+                  } {
+                    // Apply the same four-lane permutation to both halves.
+                    asm!(
+                      "vpermq {result}, {value}, {immediate}",
+                      result = lateout(zmm_reg) result,
+                      value = in(zmm_reg) value,
+                      immediate = const { I0 | I1 << 2 | I2 << 4 | I3 << 6 },
+                      options(pure, nomem, nostack, preserves_flags),
+                    );
+                  } else {
+                    let indices = const {
+                      Self::from_array([
+                        I0 as u64, I1 as u64, I2 as u64, I3 as u64,
+                        I4 as u64, I5 as u64, I6 as u64, I7 as u64,
+                      ])
+                    };
+                    result = _mm512_permutexvar_epi64(indices.0, value);
+                  }
+                }
+                Self(result)
               } else {
-                let lanes = self.to_array();
-                Self::from_array([
-                  lanes[I0], lanes[I1], lanes[I2], lanes[I3],
-                  lanes[I4], lanes[I5], lanes[I6], lanes[I7],
-                ])
+                Self(Inner {
+                  lo: u64x4::shuffle_consts_2::<I0, I1, I2, I3>(self.0.lo, self.0.hi),
+                  hi: u64x4::shuffle_consts_2::<I4, I5, I6, I7>(self.0.lo, self.0.hi),
+                })
               }
             }
         }

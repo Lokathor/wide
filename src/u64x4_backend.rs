@@ -878,6 +878,8 @@ impl u64x4 {
 safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl u64x4 {
+    // Use the low two bits of each index so shuffle_consts_2 can pass its
+    // concatenated indices through unchanged on stable Rust.
     #[inline]
     pub(crate) fn shuffle_consts_backend<
         const I0: usize,
@@ -887,7 +889,7 @@ impl u64x4 {
     >(
         self,
     ) -> Self {
-        if const { I0 == 0 && I1 == 1 && I2 == 2 && I3 == 3 } {
+        if const { I0.is_multiple_of(4) && I1 % 4 == 1 && I2 % 4 == 2 && I3 % 4 == 3 } {
             self
         } else {
             pick! {
@@ -917,7 +919,7 @@ impl u64x4 {
                     result = lateout(ymm_reg) result,
                     value = in(ymm_reg) value,
                     immediate = const {
-                      I0 | I1 << 2 | I2 << 4 | I3 << 6
+                      (I0 % 4) | (I1 % 4) << 2 | (I2 % 4) << 4 | (I3 % 4) << 6
                     },
                     options(pure, nomem, nostack),
                   );
@@ -926,11 +928,109 @@ impl u64x4 {
                 Self(result)
               } else {
                 Self(Inner {
-                  lo: u64x2::shuffle_consts_2::<I0, I1>(self.0.lo, self.0.hi),
-                  hi: u64x2::shuffle_consts_2::<I2, I3>(self.0.lo, self.0.hi),
+                  lo: Self::shuffle_pair::<I0, I1>(self, self),
+                  hi: Self::shuffle_pair::<I2, I3>(self, self),
                 })
               }
             }
+        }
+    }
+
+    /// Selects four lanes from the concatenation of `a` and `b`.
+    #[cfg(any(test, not(target_feature = "avx512f")))]
+    #[inline]
+    pub(crate) fn shuffle_consts_2<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+    >(
+        a: Self,
+        b: Self,
+    ) -> Self {
+        const {
+            assert!(I0 < 8);
+            assert!(I1 < 8);
+            assert!(I2 < 8);
+            assert!(I3 < 8);
+        }
+
+        if const { I0 / 4 == I1 / 4 && I0 / 4 == I2 / 4 && I0 / 4 == I3 / 4 } {
+            let input = if const { I0 < 4 } { a } else { b };
+            return input.shuffle_consts_backend::<I0, I1, I2, I3>();
+        }
+
+        pick! {
+          if #[cfg(target_feature = "avx2")] {
+            use core::arch::asm;
+
+            match const { (I0, I1, I2, I3) } {
+              (0, 4, 2, 6) => return Self(_mm256_unpacklo_epi64(a.0, b.0)),
+              (4, 0, 6, 2) => return Self(_mm256_unpacklo_epi64(b.0, a.0)),
+              (1, 5, 3, 7) => return Self(_mm256_unpackhi_epi64(a.0, b.0)),
+              (5, 1, 7, 3) => return Self(_mm256_unpackhi_epi64(b.0, a.0)),
+              _ => {}
+            }
+
+            let result: __m256i;
+            // SAFETY: AVX2 guarantees both instructions. Each asm only uses
+            // registers and always writes its output.
+            unsafe {
+              if const { I0.is_multiple_of(2) && I1 == I0 + 1 && I2.is_multiple_of(2) && I3 == I2 + 1 } {
+                // Select the two 128-bit pairs directly from a and b.
+                asm!(
+                  "vperm2i128 {result}, {a}, {b}, {immediate}",
+                  result = lateout(ymm_reg) result,
+                  a = in(ymm_reg) a.0,
+                  b = in(ymm_reg) b.0,
+                  immediate = const { (I0 / 2) | (I2 / 2) << 4 },
+                  options(pure, nomem, nostack, preserves_flags),
+                );
+              } else {
+                // Permute each input by the indices modulo four. The blend
+                // picks both dwords from b for every lane whose index is >= 4.
+                let a = a.shuffle_consts_backend::<I0, I1, I2, I3>();
+                let b = b.shuffle_consts_backend::<I0, I1, I2, I3>();
+                asm!(
+                  "vpblendd {result}, {a}, {b}, {immediate}",
+                  result = lateout(ymm_reg) result,
+                  a = in(ymm_reg) a.0,
+                  b = in(ymm_reg) b.0,
+                  immediate = const {
+                    ((I0 / 4) * 0b0000_0011) | ((I1 / 4) * 0b0000_1100)
+                    | ((I2 / 4) * 0b0011_0000) | ((I3 / 4) * 0b1100_0000)
+                  },
+                  options(pure, nomem, nostack, preserves_flags),
+                );
+              }
+            }
+            Self(result)
+          } else {
+            Self(Inner {
+              lo: Self::shuffle_pair::<I0, I1>(a, b),
+              hi: Self::shuffle_pair::<I2, I3>(a, b),
+            })
+          }
+        }
+    }
+
+    #[cfg(not(target_feature = "avx2"))]
+    #[inline]
+    fn shuffle_pair<const I0: usize, const I1: usize>(a: Self, b: Self) -> u64x2 {
+        let sources = [a.0.lo, a.0.hi, b.0.lo, b.0.hi];
+        let first = sources[const { I0 / 2 }];
+        let second = sources[const { I1 / 2 }];
+
+        // Give the u64x2 helpers literal lane indices, including on simd128.
+        match const { (I0 / 2 == I1 / 2, I0 % 2, I1 % 2) } {
+            (true, 0, 0) => first.shuffle_consts_backend::<0, 0>(),
+            (true, 0, 1) => first,
+            (true, 1, 0) => first.shuffle_consts_backend::<1, 0>(),
+            (true, _, _) => first.shuffle_consts_backend::<1, 1>(),
+            (false, 0, 0) => u64x2::shuffle_consts_2::<0, 2>(first, second),
+            (false, 0, 1) => u64x2::shuffle_consts_2::<0, 3>(first, second),
+            (false, 1, 0) => u64x2::shuffle_consts_2::<1, 2>(first, second),
+            (false, _, _) => u64x2::shuffle_consts_2::<1, 3>(first, second),
         }
     }
 
@@ -1039,4 +1139,50 @@ impl u64x4 {
         }))
     }
 }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::u64x4;
+
+    #[test]
+    fn test_shuffle_consts_2() {
+        type Shuffle = fn(u64x4, u64x4) -> u64x4;
+
+        // Instantiate all 8^4 selections in lexicographic order.
+        macro_rules! permutations {
+            ([$i0:tt $i1:tt $i2:tt $i3:tt]) => {
+                u64x4::shuffle_consts_2::<$i0, $i1, $i2, $i3> as Shuffle
+            };
+            ($prefix:tt) => {
+                [
+                    permutations!(@append $prefix 0),
+                    permutations!(@append $prefix 1),
+                    permutations!(@append $prefix 2),
+                    permutations!(@append $prefix 3),
+                    permutations!(@append $prefix 4),
+                    permutations!(@append $prefix 5),
+                    permutations!(@append $prefix 6),
+                    permutations!(@append $prefix 7),
+                ]
+            };
+            (@append [$($indices:tt)*] $next:tt) => {
+                permutations!([$($indices)* $next])
+            };
+        }
+
+        static SHUFFLES: [[[[Shuffle; 8]; 8]; 8]; 8] = permutations!([]);
+        let lanes = core::array::from_fn::<_, 8, _>(|i| (i as u64 + 1) * 0x0123_4567_89ab_cdef);
+        let a = u64x4::from_array([lanes[0], lanes[1], lanes[2], lanes[3]]);
+        let b = u64x4::from_array([lanes[4], lanes[5], lanes[6], lanes[7]]);
+
+        for (index, shuffle) in SHUFFLES.iter().flatten().flatten().flatten().enumerate() {
+            let indices = [index / 512, index / 64 % 8, index / 8 % 8, index % 8];
+            assert_eq!(
+                shuffle(a, b).to_array(),
+                indices.map(|i| lanes[i]),
+                "{indices:?}"
+            );
+        }
+    }
 }

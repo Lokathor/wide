@@ -1525,7 +1525,28 @@ fn test_shuffle_const_n8_64bit() {
         )+};
     }
     permutations!(
+        // Identity.
         [0, 1, 2, 3, 4, 5, 6, 7],
+        // AVX-512 vpermilpd: select within each 128-bit pair.
+        [1, 0, 3, 2, 5, 4, 7, 6],
+        [0, 0, 3, 3, 5, 4, 6, 7],
+        // AVX-512 vshufi64x2: move whole pairs.
+        [6, 7, 2, 3, 4, 5, 0, 1],
+        // AVX-512 vpermq: repeat a four-lane shuffle.
+        [3, 0, 3, 1, 7, 4, 7, 5],
+        // Without AVX-512: independently shuffle the two source halves.
+        [3, 1, 2, 0, 6, 4, 7, 5],
+        // AVX2 mixed-source 128-bit pair picks.
+        [0, 1, 4, 5, 6, 7, 2, 3],
+        // AVX2 low/high unpacks in both operand orders.
+        [0, 4, 2, 6, 5, 1, 7, 3],
+        [4, 0, 6, 2, 1, 5, 3, 7],
+        // AVX2 permute plus blend.
+        [4, 1, 6, 3, 0, 5, 2, 7],
+        // Without AVX2: same-source and two-source 128-bit pair selectors.
+        [0, 0, 3, 2, 4, 5, 7, 7],
+        [0, 4, 2, 5, 7, 0, 3, 5],
+        // General selections.
         [7, 6, 5, 4, 3, 2, 1, 0],
         // Broadcasts.
         [0, 0, 0, 0, 0, 0, 0, 0],
@@ -1547,12 +1568,10 @@ fn test_shuffle_const_n8_64bit() {
         // Duplicate each half in order.
         [0, 1, 2, 3, 0, 1, 2, 3],
         [4, 5, 6, 7, 4, 5, 6, 7],
-        // Interleave, deinterleave, pairwise swaps, and cross-half movement.
+        // Interleave, deinterleave, and cross-half movement.
         [0, 4, 1, 5, 2, 6, 3, 7],
         [0, 2, 4, 6, 1, 3, 5, 7],
-        [1, 0, 3, 2, 5, 4, 7, 6],
         [0, 1, 2, 4, 3, 5, 6, 7],
-        [4, 1, 6, 3, 0, 5, 2, 7],
         [0, 1, 2, 3, 4, 5, 0, 7],
         [0, 1, 7, 3, 4, 5, 6, 7],
         // Fixed pseudo-random selections.
