@@ -1028,11 +1028,10 @@ mod tests {
 /// vectors, which leaves them in memory.
 macro_rules! transpose_interleaved {
     ($data:expr, [$($a:ident)*], [$($b:ident)*]) => {{
-        let mut data = $data;
+        let [$(mut $a,)* $(mut $b,)*] = $data;
         for _ in 0..const { Self::LANES.ilog2() } {
-            let [$($a,)* $($b,)*] = data;
-            data = [$($a.interleave_low($b), $a.interleave_high($b),)*];
+            [$($a,)* $($b,)*] = [$($a.interleave_low($b), $a.interleave_high($b),)*];
         }
-        data
+        [$($a,)* $($b,)*]
     }};
 }
