@@ -21,7 +21,7 @@
 * [#443](https://github.com/Lokathor/wide/pull/443): Add `shuffle_consts`
   function to `u64x4`, `i64x4`, `f64x4`
 
-* [#NNN](https://github.com/Lokathor/wide/pull/NNN): Add `shuffle_consts`
+* [#456](https://github.com/Lokathor/wide/pull/456): Add `shuffle_consts`
   function to `u64x8`, `i64x8`, `f64x8`
 
 * [#413](https://github.com/Lokathor/wide/pull/413): Add the Nightly-only
