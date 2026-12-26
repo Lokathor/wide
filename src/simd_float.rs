@@ -5,7 +5,7 @@ use core::ops::{
     Mul, MulAssign, Neg, Not, Rem, RemAssign, Sub, SubAssign,
 };
 
-use bytemuck::Zeroable;
+use bytemuck::{Zeroable, must_cast as cast};
 
 use crate::{
     Select, f32x4, f32x8, f32x16, f64x2, f64x4, f64x8, i32x4, i32x8, i32x16, i64x2, i64x4, i64x8,
@@ -983,9 +983,9 @@ macro_rules! impl_simd_float {
         const SIGN_MASK: $Simd = $Simd::splat(-0.0);
         const BOUNDS_LIMIT: $Simd = $Simd::splat((1u64 << (<$T>::MANTISSA_DIGITS - 1)) as $T);
 
-        let self_abs_bits: $SignedSimd = bytemuck::cast(self.abs());
-        let limit_bits: $SignedSimd = bytemuck::cast(BOUNDS_LIMIT);
-        let in_bounds: Self = bytemuck::cast(self_abs_bits.simd_lt(limit_bits));
+        let self_abs_bits: $SignedSimd = cast(self.abs());
+        let limit_bits: $SignedSimd = cast(BOUNDS_LIMIT);
+        let in_bounds: Self = cast(self_abs_bits.simd_lt(limit_bits));
         in_bounds.bitselect(truncated | (self & SIGN_MASK), self)
       }
 

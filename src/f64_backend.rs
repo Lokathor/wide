@@ -1,5 +1,5 @@
 #[cfg(not(feature = "std"))]
-use bytemuck::cast;
+use bytemuck::must_cast as cast;
 
 use crate::{f64x2, f64x4, f64x8, i64x2, i64x4, i64x8};
 
