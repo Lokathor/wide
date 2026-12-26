@@ -933,6 +933,43 @@ impl u64x8 {
 safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl u64x8 {
+    #[inline]
+    pub(crate) fn shuffle_consts_backend<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+    >(
+        self,
+    ) -> Self {
+        if const { I0 == 0 && I1 == 1 && I2 == 2 && I3 == 3 && I4 == 4 && I5 == 5 && I6 == 6 && I7 == 7 }
+        {
+            self
+        } else {
+            pick! {
+              if #[cfg(target_feature="avx512f")] {
+                let indices = const {
+                  Self::from_array([
+                    I0 as u64, I1 as u64, I2 as u64, I3 as u64,
+                    I4 as u64, I5 as u64, I6 as u64, I7 as u64,
+                  ])
+                };
+                Self(_mm512_permutexvar_epi64(indices.0, self.0))
+              } else {
+                let lanes = self.to_array();
+                Self::from_array([
+                  lanes[I0], lanes[I1], lanes[I2], lanes[I3],
+                  lanes[I4], lanes[I5], lanes[I6], lanes[I7],
+                ])
+              }
+            }
+        }
+    }
+
     /// The exact per-lane product of `a` and `b` masked to `W` bits.
     ///
     /// Only exact for `W <= 32`, where the product still fits a lane, and
