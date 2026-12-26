@@ -50,6 +50,9 @@
   `u8x16` and `i8x16`, and on `aarch64` NEON and `simd128` for `u32x4` and
   `i32x4`
 
+* [#450](https://github.com/Lokathor/wide/pull/450): Speed up `mul_keep_high`
+  for `i16x16` on `avx2` and `i16x32` on `avx512bw`
+
 * [#422](https://github.com/Lokathor/wide/pull/422): Speed up `round` for
   `f32x*` and `f64x*` on `sse4.1`, `avx2`, `avx512f` and `simd128`, and for
   `f64x*` on targets without a SIMD path
