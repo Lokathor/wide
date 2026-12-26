@@ -70,6 +70,9 @@
 * [#434](https://github.com/Lokathor/wide/pull/434): Speed up
   `interleave_high` on `aarch64` NEON for 8-bit and 16-bit integer vectors
 
+* [#454](https://github.com/Lokathor/wide/pull/454): Speed up `transpose` on
+  `aarch64` NEON for `u16x8` and `i16x8`
+
 ### Fixed
 
 * [#438](https://github.com/Lokathor/wide/issues/438): Fix inexact range

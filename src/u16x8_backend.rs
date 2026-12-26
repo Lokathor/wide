@@ -426,129 +426,15 @@ impl u16x8 {
     #[inline]
     pub(crate) fn transpose_backend(data: [Self; 8]) -> [Self; 8] {
         pick! {
-          if #[cfg(target_feature="sse2")] {
-            let a1 = _mm_unpacklo_epi16(data[0].0, data[1].0);
-            let a2 = _mm_unpackhi_epi16(data[0].0, data[1].0);
-            let a3 = _mm_unpacklo_epi16(data[2].0, data[3].0);
-            let a4 = _mm_unpackhi_epi16(data[2].0, data[3].0);
-            let a5 = _mm_unpacklo_epi16(data[4].0, data[5].0);
-            let a6 = _mm_unpackhi_epi16(data[4].0, data[5].0);
-            let a7 = _mm_unpacklo_epi16(data[6].0, data[7].0);
-            let a8 = _mm_unpackhi_epi16(data[6].0, data[7].0);
-
-            let b1 = _mm_unpacklo_epi32(a1, a3);
-            let b2 = _mm_unpackhi_epi32(a1, a3);
-            let b3 = _mm_unpacklo_epi32(a2, a4);
-            let b4 = _mm_unpackhi_epi32(a2, a4);
-            let b5 = _mm_unpacklo_epi32(a5, a7);
-            let b6 = _mm_unpackhi_epi32(a5, a7);
-            let b7 = _mm_unpacklo_epi32(a6, a8);
-            let b8 = _mm_unpackhi_epi32(a6, a8);
-
-            [
-              Self(_mm_unpacklo_epi64(b1, b5)),
-              Self(_mm_unpackhi_epi64(b1, b5)),
-              Self(_mm_unpacklo_epi64(b2, b6)),
-              Self(_mm_unpackhi_epi64(b2, b6)),
-              Self(_mm_unpacklo_epi64(b3, b7)),
-              Self(_mm_unpackhi_epi64(b3, b7)),
-              Self(_mm_unpacklo_epi64(b4, b8)),
-              Self(_mm_unpackhi_epi64(b4, b8)),
-            ]
-         } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-
-              #[target_feature(enable = "neon")]
-              #[inline] fn vtrq32(a : uint16x8_t, b : uint16x8_t) -> (uint16x8_t, uint16x8_t)
-              {
-                let r = vtrnq_u32(vreinterpretq_u32_u16(a),vreinterpretq_u32_u16(b));
-                (vreinterpretq_u16_u32(r.0), vreinterpretq_u16_u32(r.1))
-              }
-
-            let (q0,q2) = vtrq32(data[0].0, data[2].0);
-            let (q1,q3) = vtrq32(data[1].0, data[3].0);
-            let (q4,q6) = vtrq32(data[4].0, data[6].0);
-            let (q5,q7) = vtrq32(data[5].0, data[7].0);
-
-            let b1 = vtrnq_u16(q0, q1);
-            let b2 = vtrnq_u16(q2, q3);
-            let b3 = vtrnq_u16(q4, q5);
-            let b4 = vtrnq_u16(q6, q7);
-
-            // There is no vtrnq_u64 unfortunately, so there's this mess
-            // which does a somewhat reasonable job, but not as good as the
-            // assembly versions which just swap the 64 bit register aliases.
-            [
-              Self(vcombine_u16(vget_low_u16(b1.0), vget_low_u16(b3.0))),
-              Self(vcombine_u16(vget_low_u16(b1.1), vget_low_u16(b3.1))),
-              Self(vcombine_u16(vget_low_u16(b2.0), vget_low_u16(b4.0))),
-              Self(vcombine_u16(vget_low_u16(b2.1), vget_low_u16(b4.1))),
-              Self(vcombine_u16(vget_high_u16(b1.0), vget_high_u16(b3.0))),
-              Self(vcombine_u16(vget_high_u16(b1.1), vget_high_u16(b3.1))),
-              Self(vcombine_u16(vget_high_u16(b2.0), vget_high_u16(b4.0))),
-              Self(vcombine_u16(vget_high_u16(b2.1), vget_high_u16(b4.1))),
-            ]
-          } else if #[cfg(target_feature="simd128")] {
-            #[inline] fn lo_i16(a : v128, b : v128) -> v128 { u16x8_shuffle::<0, 8, 1, 9, 2, 10, 3, 11>(a,b) }
-            #[inline] fn hi_i16(a : v128, b : v128) -> v128 { u16x8_shuffle::<4, 12, 5, 13, 6, 14, 7, 15>(a,b) }
-            #[inline] fn lo_i32(a : v128, b : v128) -> v128 { u32x4_shuffle::<0, 4, 1, 5>(a,b) }
-            #[inline] fn hi_i32(a : v128, b : v128) -> v128 { u32x4_shuffle::<2, 6, 3, 7>(a,b) }
-            #[inline] fn lo_i64(a : v128, b : v128) -> v128 { u64x2_shuffle::<0, 2>(a,b) }
-            #[inline] fn hi_i64(a : v128, b : v128) -> v128 { u64x2_shuffle::<1, 3>(a,b) }
-
-            let a1 = lo_i16(data[0].0, data[1].0);
-            let a2 = hi_i16(data[0].0, data[1].0);
-            let a3 = lo_i16(data[2].0, data[3].0);
-            let a4 = hi_i16(data[2].0, data[3].0);
-            let a5 = lo_i16(data[4].0, data[5].0);
-            let a6 = hi_i16(data[4].0, data[5].0);
-            let a7 = lo_i16(data[6].0, data[7].0);
-            let a8 = hi_i16(data[6].0, data[7].0);
-
-            let b1 = lo_i32(a1, a3);
-            let b2 = hi_i32(a1, a3);
-            let b3 = lo_i32(a2, a4);
-            let b4 = hi_i32(a2, a4);
-            let b5 = lo_i32(a5, a7);
-            let b6 = hi_i32(a5, a7);
-            let b7 = lo_i32(a6, a8);
-            let b8 = hi_i32(a6, a8);
-
-            [
-              Self(lo_i64(b1, b5)),
-              Self(hi_i64(b1, b5)),
-              Self(lo_i64(b2, b6)),
-              Self(hi_i64(b2, b6)),
-              Self(lo_i64(b3, b7)),
-              Self(hi_i64(b3, b7)),
-              Self(lo_i64(b4, b8)),
-              Self(hi_i64(b4, b8)),
-            ]
-
+          if #[cfg(target_feature="simd128")] {
+            // interleaving neighbours leaves two transposes of pairs of lanes,
+            // whose wider shuffles are faster in V8
+            let pairs: [[Self; 2]; 4] = cast(data);
+            let low = pairs.map(|[a, b]| a.interleave_low(b));
+            let high = pairs.map(|[a, b]| a.interleave_high(b));
+            cast([u32x4::transpose(cast(low)), u32x4::transpose(cast(high))])
           } else {
-            #[inline(always)]
-            fn transpose_column(data: &[u16x8; 8], index: usize) -> u16x8 {
-              u16x8::from_array([
-                data[0].as_array()[index],
-                data[1].as_array()[index],
-                data[2].as_array()[index],
-                data[3].as_array()[index],
-                data[4].as_array()[index],
-                data[5].as_array()[index],
-                data[6].as_array()[index],
-                data[7].as_array()[index],
-              ])
-            }
-
-            [
-              transpose_column(&data, 0),
-              transpose_column(&data, 1),
-              transpose_column(&data, 2),
-              transpose_column(&data, 3),
-              transpose_column(&data, 4),
-              transpose_column(&data, 5),
-              transpose_column(&data, 6),
-              transpose_column(&data, 7),
-            ]
+            transpose_interleaved!(data, [a b c d], [e f g h])
           }
         }
     }
