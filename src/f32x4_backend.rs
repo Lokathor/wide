@@ -659,6 +659,8 @@ impl f32x4 {
         pick! {
           if #[cfg(target_feature="sse")] {
             Self(_mm_max_ps(self.0, rhs.0))
+          } else if #[cfg(target_feature="relaxed-simd")] {
+            Self(f32x4_relaxed_max(self.0, rhs.0))
           } else if #[cfg(target_feature="simd128")] {
             Self(f32x4_pmax(self.0, rhs.0))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
@@ -713,6 +715,8 @@ impl f32x4 {
         pick! {
           if #[cfg(target_feature="sse")] {
             Self(_mm_min_ps(self.0, rhs.0))
+          } else if #[cfg(target_feature="relaxed-simd")] {
+            Self(f32x4_relaxed_min(self.0, rhs.0))
           } else if #[cfg(target_feature="simd128")] {
             Self(f32x4_pmin(self.0, rhs.0))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
@@ -790,7 +794,7 @@ impl f32x4 {
             vmaxnmvq_f32(self.0)
           } else if #[cfg(any(target_feature = "sse2", target_feature = "simd128"))] {
             let reduce_2 = self.fast_max(self.shuffle_consts::<2, 3, 0, 1>());
-            let reduce_1 = reduce_2.fast_max(reduce_2.shuffle_consts::<1, 0, 1, 0>());
+            let reduce_1 = reduce_2.fast_max(reduce_2.shuffle_consts::<1, 1, 1, 1>());
             reduce_1.extract_const::<0>()
           } else {
             let self_array = self.to_array();
@@ -823,7 +827,7 @@ impl f32x4 {
             vminnmvq_f32(self.0)
           } else if #[cfg(any(target_feature = "sse2", target_feature = "simd128"))] {
             let reduce_2 = self.fast_min(self.shuffle_consts::<2, 3, 0, 1>());
-            let reduce_1 = reduce_2.fast_min(reduce_2.shuffle_consts::<1, 0, 1, 0>());
+            let reduce_1 = reduce_2.fast_min(reduce_2.shuffle_consts::<1, 1, 1, 1>());
             reduce_1.extract_const::<0>()
           } else {
             let self_array = self.to_array();

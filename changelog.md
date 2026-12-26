@@ -67,6 +67,11 @@
   fused multiply-add instructions on `wasm` for `mul_add`, `mul_sub`,
   `mul_neg_add` and `mul_neg_sub` of `f32x*` and `f64x*`
 
+* [#451](https://github.com/Lokathor/wide/pull/451): Use the `relaxed-simd`
+  min and max instructions on `wasm` for `fast_min` and `fast_max` of `f32x*`
+  and `f64x*`, and for `fast_reduce_min` and `fast_reduce_max` of the types
+  that build on them
+
 * [#435](https://github.com/Lokathor/wide/pull/435): Speed up `transpose` on
   AVX-512 for `f32x8`
 
