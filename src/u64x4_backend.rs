@@ -335,6 +335,7 @@ impl u64x4 {
 
     #[inline]
     pub(crate) fn transpose_backend(data: [Self; 4]) -> [Self; 4] {
+        // With 4 lanes, squares of `u64x2` would need the same shuffles.
         transpose_interleaved!(data, [a b], [c d])
     }
 
