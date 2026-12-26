@@ -956,8 +956,10 @@ impl u64x4 {
 
                 Self(result)
               } else {
-                let values = self.to_array();
-                Self::from_array([values[I0], values[I1], values[I2], values[I3]])
+                Self(Inner {
+                  lo: u64x2::shuffle_consts_2::<I0, I1>(self.0.lo, self.0.hi),
+                  hi: u64x2::shuffle_consts_2::<I2, I3>(self.0.lo, self.0.hi),
+                })
               }
             }
         }
