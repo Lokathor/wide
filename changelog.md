@@ -52,6 +52,11 @@
 * [#420](https://github.com/Lokathor/wide/pull/420): Speed up `reduce_add` on
   `simd128` for 8-bit and 16-bit integer vectors
 
+* [#448](https://github.com/Lokathor/wide/pull/448): Speed up `simd_gt`,
+  `simd_lt`, `simd_ge`, `simd_le` and functions built on them, such as `min`,
+  `max`, `clamp`, `saturating_add` and `saturating_sub`, on `simd128` for
+  `u64x*`
+
 * [#439](https://github.com/Lokathor/wide/pull/439): Speed up `transpose` for
   `u8x16` and `i8x16`, and on `aarch64` NEON and `simd128` for `u32x4` and
   `i32x4`

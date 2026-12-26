@@ -81,8 +81,15 @@ impl u64x2 {
             Self(_mm_cmpgt_epi64((self ^ highbit).0, (rhs ^ highbit).0))
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             Self(vcgtq_u64(self.0, rhs.0))
-          } else {
+          } else if #[cfg(target_feature="simd128")] {
             // u64x2_gt on WASM is not a thing. https://github.com/WebAssembly/simd/pull/414
+            //
+            // Invert the high bits and use the signed gt instead. This has to be a
+            // float negation, because LLVM turns a `^` with a signed gt back into an
+            // unsigned gt, which it can then only do lane by lane.
+            let flip = |x: Self| cast::<f64x2, i64x2>(-cast::<u64x2, f64x2>(x));
+            cast(flip(self).simd_gt(flip(rhs)))
+          } else {
             let s: [u64;2] = cast(self);
             let r: [u64;2] = cast(rhs);
             cast([
@@ -96,7 +103,7 @@ impl u64x2 {
     #[inline]
     pub(crate) fn simd_le_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(target_feature="sse4.1")] {
+          if #[cfg(any(target_feature="sse4.1", target_feature="simd128"))] {
             !self.simd_gt(rhs)
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             !self.simd_gt(rhs)
@@ -114,7 +121,7 @@ impl u64x2 {
     #[inline]
     pub(crate) fn simd_ge_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(target_feature="sse4.1")] {
+          if #[cfg(any(target_feature="sse4.1", target_feature="simd128"))] {
             !self.simd_lt(rhs)
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             !self.simd_lt(rhs)
