@@ -268,7 +268,8 @@ mod backend_imports {
     #[cfg(target_arch = "x86_64")]
     pub use core::arch::x86_64::*;
 
-    pub use bytemuck::{Zeroable, cast};
+    // Unlike `bytemuck::cast`, this checks the sizes at compile time
+    pub use bytemuck::{Zeroable, must_cast as cast};
 
     #[allow(
         unused_imports,

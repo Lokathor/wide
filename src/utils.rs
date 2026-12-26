@@ -1,6 +1,6 @@
 use core::ops::{BitAnd, BitXor};
 
-use bytemuck::cast;
+use bytemuck::must_cast as cast;
 
 /// Modifies an `impl` block such that calling functions with target features
 /// that are guaranteed at compile time does not require an `unsafe` block.
