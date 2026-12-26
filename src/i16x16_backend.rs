@@ -223,6 +223,28 @@ impl i16x16 {
     }
 
     #[inline]
+    pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
+        pick! {
+          if #[cfg(target_feature="avx2")] {
+            // Interleaving the halves of the products gives the 32-bit products,
+            // and packing them keeps their order within each 128-bit lane.
+            let low = self * rhs;
+            let high = self.mul_keep_high(rhs);
+
+            Self(_mm256_packs_epi32(
+              _mm256_unpacklo_epi16(low.0, high.0),
+              _mm256_unpackhi_epi16(low.0, high.0),
+            ))
+          } else {
+            let [self_a, self_b] = cast::<i16x16, [i16x8; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i16x16, [i16x8; 2]>(rhs);
+
+            cast([self_a.saturating_mul(rhs_a), self_b.saturating_mul(rhs_b)])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let low = cast::<u16x16, i16x16>(low);
@@ -260,13 +282,16 @@ impl i16x16 {
 
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
-        // x86 has no `_mm256_mul_epi16` intrinsic so there is no `avx2`
-        // optimization.
+        pick! {
+          if #[cfg(target_feature="avx2")] {
+            Self(_mm256_mulhi_epi16(self.0, rhs.0))
+          } else {
+            let [self_a, self_b] = cast::<i16x16, [i16x8; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i16x16, [i16x8; 2]>(rhs);
 
-        let [self_a, self_b] = cast::<i16x16, [i16x8; 2]>(self);
-        let [rhs_a, rhs_b] = cast::<i16x16, [i16x8; 2]>(rhs);
-
-        cast([self_a.mul_keep_high(rhs_a), self_b.mul_keep_high(rhs_b)])
+            cast([self_a.mul_keep_high(rhs_a), self_b.mul_keep_high(rhs_b)])
+          }
+        }
     }
 }
 }

@@ -501,6 +501,25 @@ impl i8x16 {
     }
 
     #[inline]
+    pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
+        pick! {
+          if #[cfg(target_feature="sse2")] {
+            // x86 has no 8-bit multiplication, so multiply even and odd lanes
+            // as 16-bit ones, which is faster than widening each half.
+            let a: i16x8 = cast(self);
+            let b: i16x8 = cast(rhs);
+            let even = (a << 8_u32).mul_keep_high(b << 8_u32);
+            let odd = (a >> 8_u32) * (b >> 8_u32);
+            let products = [even.interleave_low(odd), even.interleave_high(odd)];
+
+            Self::from_i16x16_saturate(cast(products))
+          } else {
+            Self::from_i16x16_saturate(self.widening_mul(rhs))
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let low = cast::<u8x16, i8x16>(low);
