@@ -1175,7 +1175,7 @@ impl f64x2 {
             // Y into an integer
             let yi = n.simd_eq(n.round_ties_even());
             // Is y odd? If yes flip the sign of the result.
-            let y_odd = cast::<i64x2, f64x2>(n.round_int() << 63);
+            let y_odd = n.odd_integer_sign();
 
             let z1 = yi.select(
                 z | y_odd,
@@ -1188,13 +1188,13 @@ impl f64x2 {
 
         let x_finite = self.is_finite();
         let y_finite = n.is_finite();
-        let e_finite = ee.is_finite();
+        let e_finite = n.powf_simd_exponent_in_range(ee);
 
         if (x_finite & y_finite & (e_finite | x_zero)).all() {
             return z;
         }
 
-        (self.is_nan() | n.is_nan()).select(self + n, z)
+        self.powf_simd_special_cases(n, z, e_finite)
     }
 
     #[inline]
