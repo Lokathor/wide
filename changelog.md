@@ -33,7 +33,8 @@
 * [#418](https://github.com/Lokathor/wide/pull/418): Speed up `to_bitmask` on
   `aarch64` NEON for all types except those with two 64-bit lanes
 
-* [#441](https://github.com/Lokathor/wide/pull/441): Speed up `transpose` on
+* [#441](https://github.com/Lokathor/wide/pull/441),
+  [#453](https://github.com/Lokathor/wide/pull/453): Speed up `transpose` on
   `avx512f` for 512-bit vectors with 32-bit and 64-bit lanes
 
 * [#419](https://github.com/Lokathor/wide/pull/419): Speed up `to_bitmask` on
