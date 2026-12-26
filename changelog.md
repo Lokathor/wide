@@ -37,7 +37,8 @@
   `avx512f` for 512-bit vectors with 32-bit and 64-bit lanes
 
 * [#444](https://github.com/Lokathor/wide/pull/444): Speed up `transpose` for
-  256-bit and 512-bit vectors with 8-bit and 16-bit lanes
+  256-bit and 512-bit vectors with 8-bit and 16-bit lanes, and with 32-bit lanes
+  on targets without registers of that size
 
 * [#419](https://github.com/Lokathor/wide/pull/419): Speed up `to_bitmask` on
   `simd128` for `u16x16`, `u16x32`, `u32x8`, `u32x16`, `u64x4`, `u64x8` and the

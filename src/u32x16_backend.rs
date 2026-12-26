@@ -341,49 +341,11 @@ impl u32x16 {
         pick! {
           if #[cfg(target_feature="avx512f")] {
             transpose_interleaved!(data, [a b c d e f g h], [i j k l m n o p])
+          } else if #[cfg(target_feature="avx")] {
+            // bigger squares are faster with 256-bit registers
+            transpose_squares!(data, u32x8, [0 1])
           } else {
-            // Can this be optimized?
-
-            #[inline(always)]
-            fn transpose_column(data: &[u32x16; 16], index: usize) -> u32x16 {
-                u32x16::from_array([
-                    data[0].as_array()[index],
-                    data[1].as_array()[index],
-                    data[2].as_array()[index],
-                    data[3].as_array()[index],
-                    data[4].as_array()[index],
-                    data[5].as_array()[index],
-                    data[6].as_array()[index],
-                    data[7].as_array()[index],
-                    data[8].as_array()[index],
-                    data[9].as_array()[index],
-                    data[10].as_array()[index],
-                    data[11].as_array()[index],
-                    data[12].as_array()[index],
-                    data[13].as_array()[index],
-                    data[14].as_array()[index],
-                    data[15].as_array()[index],
-                ])
-            }
-
-            [
-                transpose_column(&data, 0),
-                transpose_column(&data, 1),
-                transpose_column(&data, 2),
-                transpose_column(&data, 3),
-                transpose_column(&data, 4),
-                transpose_column(&data, 5),
-                transpose_column(&data, 6),
-                transpose_column(&data, 7),
-                transpose_column(&data, 8),
-                transpose_column(&data, 9),
-                transpose_column(&data, 10),
-                transpose_column(&data, 11),
-                transpose_column(&data, 12),
-                transpose_column(&data, 13),
-                transpose_column(&data, 14),
-                transpose_column(&data, 15),
-            ]
+            transpose_squares!(data, u32x4, [0 1 2 3])
           }
         }
     }
