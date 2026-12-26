@@ -1826,6 +1826,18 @@ fn test_tanh() {
 fn test_inverse_hyperbolic_special_values() {
     for_simd_types!(|T: Float, N| {
         let zero = 0.0 as T;
+        // ULP comparisons treat -0.0 and 0.0 as equal.
+        for value in [-zero, zero] {
+            assert_bit_eq!(Simd::splat(value).asinh(), Simd::splat(value), dbg!(value));
+            assert_bit_eq!(Simd::splat(value).atanh(), Simd::splat(value), dbg!(value));
+        }
+    });
+}
+
+#[test]
+fn test_asinh() {
+    for_simd_types!(|T: Float, N| {
+        let zero = 0.0 as T;
         let one = 1.0 as T;
         let tiny = if size_of::<T>() == 4 {
             1e-30 as T
@@ -1837,15 +1849,7 @@ fn test_inverse_hyperbolic_special_values() {
         } else {
             1e200_f64 as T
         };
-
-        // The ULP comparisons below treat -0.0 and 0.0 as equal, so check the
-        // sign of zero bit for bit.
-        for value in [-zero, zero] {
-            assert_bit_eq!(Simd::splat(value).asinh(), Simd::splat(value), dbg!(value));
-            assert_bit_eq!(Simd::splat(value).atanh(), Simd::splat(value), dbg!(value));
-        }
-
-        for value in [
+        let manual = [
             -zero,
             zero,
             -one,
@@ -1865,13 +1869,28 @@ fn test_inverse_hyperbolic_special_values() {
             large,
             -T::MAX,
             T::MAX,
-        ] {
-            let expected = Simd::splat(Libm::<T>::asinh(value));
-            let actual = Simd::splat(value).asinh();
+        ];
+
+        for value in fuzz_iter::<[T; N]>().chain(manual.map(|value| [value; N])) {
+            let expected = Simd::from_array(value.map(Libm::<T>::asinh));
+            let actual = Simd::from_array(value).asinh();
+
             assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
         }
+    });
+}
 
-        for value in [
+#[test]
+fn test_acosh() {
+    for_simd_types!(|T: Float, N| {
+        let zero = 0.0 as T;
+        let one = 1.0 as T;
+        let large = if size_of::<T>() == 4 {
+            1e30_f64 as T
+        } else {
+            1e200_f64 as T
+        };
+        let manual = [
             -T::INFINITY,
             -T::MAX,
             -1e160_f64 as T,
@@ -1891,13 +1910,31 @@ fn test_inverse_hyperbolic_special_values() {
             T::MAX,
             T::INFINITY,
             T::NAN,
-        ] {
-            let expected = Simd::splat(Libm::<T>::acosh(value));
-            let actual = Simd::splat(value).acosh();
+        ];
+
+        for value in fuzz_iter::<[T; N]>().chain(manual.map(|value| [value; N])) {
+            let expected = Simd::from_array(value.map(|x| {
+                // libm 0.2.16 can return a non-NaN result for large negative inputs.
+                if x < one { T::NAN } else { Libm::<T>::acosh(x) }
+            }));
+            let actual = Simd::from_array(value).acosh();
+
             assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
         }
+    });
+}
 
-        for value in [
+#[test]
+fn test_atanh() {
+    for_simd_types!(|T: Float, N| {
+        let zero = 0.0 as T;
+        let one = 1.0 as T;
+        let tiny = if size_of::<T>() == 4 {
+            1e-30 as T
+        } else {
+            1e-300 as T
+        };
+        let manual = [
             -T::INFINITY,
             -T::MAX,
             -1e160_f64 as T,
@@ -1918,51 +1955,9 @@ fn test_inverse_hyperbolic_special_values() {
             one.next_up(),
             T::INFINITY,
             T::NAN,
-        ] {
-            let expected = Simd::splat(Libm::<T>::atanh(value));
-            let actual = Simd::splat(value).atanh();
-            assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
-        }
-    });
-}
+        ];
 
-#[test]
-fn test_asinh() {
-    for_simd_types!(|T: Float, N| {
-        for value in fuzz_iter::<[T; N]>() {
-            let expected = Simd::from_array(value.map(Libm::<T>::asinh));
-            let actual = Simd::from_array(value).asinh();
-
-            assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
-        }
-    });
-}
-
-#[test]
-fn test_acosh() {
-    for_simd_types!(|T: Float, N| {
-        for value in fuzz_iter::<[T; N]>() {
-            // libm 0.2.16 does not return NaN for every large negative input,
-            // so domain errors are covered explicitly below and in the special-value test.
-            let value = value.map(|value| {
-                if value.is_nan() || value >= 1.0 {
-                    value
-                } else {
-                    1.0
-                }
-            });
-            let expected = Simd::from_array(value.map(Libm::<T>::acosh));
-            let actual = Simd::from_array(value).acosh();
-
-            assert_float_eq!(actual, expected, max_ulp_diff = 4, dbg!(value));
-        }
-    });
-}
-
-#[test]
-fn test_atanh() {
-    for_simd_types!(|T: Float, N| {
-        for value in fuzz_iter::<[T; N]>() {
+        for value in fuzz_iter::<[T; N]>().chain(manual.map(|value| [value; N])) {
             let expected = Simd::from_array(value.map(Libm::<T>::atanh));
             let actual = Simd::from_array(value).atanh();
 

@@ -1577,8 +1577,13 @@ macro_rules! impl_simd_float {
         .ln_1p();
         // 1e19 is below sqrt(f32::MAX). Above it the correction to ln(x) + ln(2)
         // is below either float type's precision, and avoiding x*x prevents overflow.
-        let large = magnitude.ln() + Self::LN_2;
-        magnitude.simd_gt(Self::splat(1e19 as $T)).select(large, moderate).copysign(self)
+        let large_mask = magnitude.simd_gt(Self::splat(1e19 as $T));
+        let result = if large_mask.any() {
+          large_mask.select(magnitude.ln() + Self::LN_2, moderate)
+        } else {
+          moderate
+        };
+        result.copysign(self)
       }
 
       /// Returns the inverse hyperbolic cosine
@@ -1596,9 +1601,13 @@ macro_rules! impl_simd_float {
         let moderate = (t + (t + t + t * t).sqrt()).ln_1p();
         // 1e19 is below sqrt(f32::MAX). Above it the correction to ln(x) + ln(2)
         // is below either float type's precision, and avoiding t*t prevents overflow.
-        let large = self.ln() + Self::LN_2;
-        let result = self.simd_gt(Self::splat(1e19 as $T)).select(large, moderate);
-        self.simd_lt(Self::ONE).select(Self::NAN, result)
+        let large_mask = self.simd_gt(Self::splat(1e19 as $T));
+        let result = if large_mask.any() {
+          large_mask.select(self.ln() + Self::LN_2, moderate)
+        } else {
+          moderate
+        };
+        result | self.simd_lt(Self::ONE)
       }
 
       /// Returns the inverse hyperbolic tangent
