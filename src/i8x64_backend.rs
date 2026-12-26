@@ -192,6 +192,30 @@ impl i8x64 {
     }
 
     #[inline]
+    pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
+        pick! {
+          if #[cfg(target_feature="avx512bw")] {
+            // Interleaving the products of even and odd lanes puts them in order,
+            // and packing them keeps their order within each 128-bit lane.
+            let a: i16x32 = cast(self);
+            let b: i16x32 = cast(rhs);
+            let even = (a << 8_u32).mul_keep_high(b << 8_u32);
+            let odd = (a >> 8_u32) * (b >> 8_u32);
+
+            Self(_mm512_packs_epi16(
+              _mm512_unpacklo_epi16(even.0, odd.0),
+              _mm512_unpackhi_epi16(even.0, odd.0),
+            ))
+          } else {
+            let [self_a, self_b] = cast::<i8x64, [i8x32; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i8x64, [i8x32; 2]>(rhs);
+
+            cast([self_a.saturating_mul(rhs_a), self_b.saturating_mul(rhs_b)])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let low = cast::<u8x64, i8x64>(low);

@@ -974,13 +974,6 @@ macro_rules! simd_integer_backend_signed_autofill {
         }
 
         #[inline]
-        fn saturating_mul_backend(self, rhs: Self) -> Self {
-            let (result, overflow) = self.overflowing_mul(rhs);
-            let limit = Self::MAX ^ (self ^ rhs).is_negative();
-            overflow.select(limit, result)
-        }
-
-        #[inline]
         fn overflowing_neg_backend(self) -> (Self, Self) {
             (-self, self.simd_eq(Self::MIN))
         }
@@ -1023,6 +1016,23 @@ macro_rules! simd_integer_backend_signed_autofill {
         }
     };
 }
+
+/// Implements `saturating_mul` for signed types that don't have a faster
+/// implementation in their own backend.
+macro_rules! impl_signed_saturating_mul {
+    ($($Simd:ident),*) => {
+        $(impl $Simd {
+            #[inline]
+            fn saturating_mul_backend(self, rhs: Self) -> Self {
+                let (result, overflow) = self.overflowing_mul(rhs);
+                let limit = Self::MAX ^ (self ^ rhs).is_negative();
+                overflow.select(limit, result)
+            }
+        })*
+    };
+}
+
+impl_signed_saturating_mul!(i32x4, i32x8, i32x16, i64x2, i64x4, i64x8);
 
 /// Automatically fills SIMD integer backend functions that have the same
 /// implementation for all SIMD unsigned integer types.
