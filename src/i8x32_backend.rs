@@ -390,6 +390,22 @@ safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl i8x32 {
     #[inline]
+    pub(crate) fn fast_dot_backend(self, rhs: Self) -> i16x16 {
+        pick! {
+          if #[cfg(target_feature="avx2")] {
+            let (unsigned, signed) = self.move_signs(rhs);
+
+            i16x16(_mm256_maddubs_epi16(unsigned.0, signed.0))
+          } else {
+            let [self_a, self_b] = cast::<i8x32, [i8x16; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i8x32, [i8x16; 2]>(rhs);
+
+            cast([self_a.fast_dot(rhs_a), self_b.fast_dot(rhs_b)])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn swizzle_half_backend(self, rhs: i8x32) -> i8x32 {
         pick! {
           if #[cfg(target_feature="avx2")] {
@@ -419,4 +435,5 @@ impl i8x32 {
 }
 }
 
+impl_move_signs!(i8x32, u8x32, cfg(target_feature = "avx2"));
 impl_signed_mul_even_odd!(i8x32, i16x16, cfg(target_feature = "avx2"));

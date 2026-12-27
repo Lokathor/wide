@@ -916,6 +916,41 @@ impl i8x16 {
     }
 
     #[inline]
+    pub(crate) fn fast_dot_backend(self, rhs: Self) -> i16x8 {
+        pick! {
+          if #[cfg(target_feature="ssse3")] {
+            let (unsigned, signed) = self.move_signs(rhs);
+
+            i16x8(_mm_maddubs_epi16(unsigned.0, signed.0))
+          } else if #[cfg(target_feature="sse2")] {
+            let [even, odd] = self.mul_even_odd(rhs);
+
+            even + odd
+          } else if #[cfg(target_feature="relaxed-simd")] {
+            // The second operand must not be negative, so move the signs of `self`
+            // to `rhs`. Don't compare with `simd_lt` for this: LLVM replaces it with a
+            // shift, which x86 doesn't have for bytes.
+            let positive = self.simd_gt(Self::ZERO);
+            let rhs = positive - (rhs ^ positive);
+
+            i16x8(i16x8_relaxed_dot_i8x16_i7x16(rhs.0, self.unsigned_abs().0))
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
+            let [low, high] = cast::<i16x16, [i16x8; 2]>(self.widening_mul(rhs));
+
+            i16x8(vpaddq_s16(low.0, high.0))
+          } else {
+            // On simd128, don't replace this with `i16x8_extmul_low_i8x16` and
+            // `i16x8_extmul_high_i8x16`: LLVM turns the sum of their adjacent
+            // lanes into a relaxed SIMD instruction even where it's disabled. See
+            // <https://github.com/llvm/llvm-project/issues/256624>.
+            let (a, b) = (cast::<i8x16, i16x8>(self), cast::<i8x16, i16x8>(rhs));
+
+            ((a << 8) >> 8) * ((b << 8) >> 8) + (a >> 8) * (b >> 8)
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn from_slice_unaligned_backend(input: &[i8]) -> Self {
         assert!(input.len() >= 16);
 
@@ -935,6 +970,7 @@ impl i8x16 {
 }
 }
 
+impl_move_signs!(i8x16, u8x16, cfg(target_feature = "ssse3"));
 impl_signed_mul_even_odd!(
     i8x16,
     i16x8,

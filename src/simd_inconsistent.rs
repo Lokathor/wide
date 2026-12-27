@@ -14,9 +14,9 @@
 //! functions.
 
 use crate::{
-    f32x4, f32x8, f32x16, f64x2, f64x4, f64x8, i8x16, i8x32, i16x8, i16x16, i16x32, i32x4, i32x8,
-    i32x16, i64x2, i64x4, i64x8, u8x16, u8x32, u16x8, u16x16, u32x4, u32x8, u32x16, u64x2, u64x4,
-    u64x8,
+    f32x4, f32x8, f32x16, f64x2, f64x4, f64x8, i8x16, i8x32, i8x64, i16x8, i16x16, i16x32, i32x4,
+    i32x8, i32x16, i64x2, i64x4, i64x8, u8x16, u8x32, u16x8, u16x16, u32x4, u32x8, u32x16, u64x2,
+    u64x4, u64x8,
 };
 
 /// The following functionality exists only for [`f32x4`], or only for
@@ -281,6 +281,21 @@ impl i8x16 {
         Self::from_slice_unaligned_backend(input)
     }
 
+    /// Partially computes the dot product.
+    ///
+    /// First this multiplies the input 8-bit integers, producing intermediate
+    /// 16-bit integers. Then this horizontally adds adjacent pairs, resulting in
+    /// eight 16-bit integers.
+    ///
+    /// This function does not handle [`i8::MIN`] in either vector, because some
+    /// targets have to negate elements, and `-i8::MIN` doesn't fit into an `i8`.
+    /// The result is unspecified for each pair that contains it.
+    #[inline]
+    #[must_use]
+    pub fn fast_dot(self, rhs: Self) -> i16x8 {
+        self.fast_dot_backend(rhs)
+    }
+
     /// Returns a new vector where each element is based on the index values in
     /// `rhs`.
     ///
@@ -375,6 +390,40 @@ impl i8x32 {
     #[deprecated(since = "1.7.0", note = "replaced with `shuffle`")]
     pub fn swizzle_relaxed(self, rhs: i8x32) -> i8x32 {
         self.shuffle(rhs.cast_unsigned())
+    }
+
+    /// Partially computes the dot product.
+    ///
+    /// First this multiplies the input 8-bit integers, producing intermediate
+    /// 16-bit integers. Then this horizontally adds adjacent pairs, resulting in
+    /// sixteen 16-bit integers.
+    ///
+    /// This function does not handle [`i8::MIN`] in either vector, because some
+    /// targets have to negate elements, and `-i8::MIN` doesn't fit into an `i8`.
+    /// The result is unspecified for each pair that contains it.
+    #[inline]
+    #[must_use]
+    pub fn fast_dot(self, rhs: Self) -> i16x16 {
+        self.fast_dot_backend(rhs)
+    }
+}
+
+/// The following functionality exists only for [`i8x64`], or only for
+/// particular types inconsistently.
+impl i8x64 {
+    /// Partially computes the dot product.
+    ///
+    /// First this multiplies the input 8-bit integers, producing intermediate
+    /// 16-bit integers. Then this horizontally adds adjacent pairs, resulting in
+    /// thirty-two 16-bit integers.
+    ///
+    /// This function does not handle [`i8::MIN`] in either vector, because some
+    /// targets have to negate elements, and `-i8::MIN` doesn't fit into an `i8`.
+    /// The result is unspecified for each pair that contains it.
+    #[inline]
+    #[must_use]
+    pub fn fast_dot(self, rhs: Self) -> i16x32 {
+        self.fast_dot_backend(rhs)
     }
 }
 
