@@ -65,8 +65,10 @@
   `u64x*`
 
 * [#450](https://github.com/Lokathor/wide/pull/450): Speed up `saturating_mul`
-  for 8-bit and 16-bit signed integer vectors, and `mul_keep_high` for `i16x16`
-  on `avx2` and `i16x32` on `avx512bw`
+  for 8-bit and 16-bit signed integer vectors, and on x86 also `widening_mul`,
+  `mul_keep_low_high`, `mul_keep_high`, `overflowing_mul` and unsigned
+  `saturating_mul` for 8-bit and 16-bit integer vectors, `widening_mul` for
+  `u32x8` and `mul_keep_high` for `u32x16`
 
 * [#422](https://github.com/Lokathor/wide/pull/422): Speed up `round` for
   `f32x*` and `f64x*` on `sse4.1`, `avx2`, `avx512f` and `simd128`, and for

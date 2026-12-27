@@ -829,28 +829,8 @@ impl u32x16 {
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(target_feature="avx512dq")] {
-            let alo = _mm512_extracti32x8_epi32::<0>(self.0);
-            let ahi = _mm512_extracti32x8_epi32::<1>(self.0);
-            let blo = _mm512_extracti32x8_epi32::<0>(rhs.0);
-            let bhi = _mm512_extracti32x8_epi32::<1>(rhs.0);
-
-            let lo_res: __m256i = {
-              let a8 = u32x8(alo);
-              let b8 = u32x8(blo);
-              a8.mul_keep_high(b8).0
-            };
-            let hi_res: __m256i = {
-              let a8 = u32x8(ahi);
-              let b8 = u32x8(bhi);
-              a8.mul_keep_high(b8).0
-            };
-
-            let zero = _mm512_setzero_si512();
-            let with_lo = _mm512_inserti32x8::<0>(zero, lo_res);
-            let combined = _mm512_inserti32x8::<1>(with_lo, hi_res);
-
-            Self(combined)
+          if #[cfg(all(target_feature="avx512f", target_feature="avx512dq"))] {
+            self.mul_keep_low_high(rhs).1
           } else {
             let [self_lo, self_hi] = cast::<u32x16, [u32x8; 2]>(self);
             let [rhs_lo, rhs_hi] = cast::<u32x16, [u32x8; 2]>(rhs);
