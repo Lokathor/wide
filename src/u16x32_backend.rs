@@ -274,7 +274,7 @@ impl u16x32 {
     #[inline]
     pub(crate) fn shuffle_zeroing_2_backend(inputs: [Self; 2], indices: u16x32) -> u16x32 {
         pick! {
-          if #[cfg(all(target_feature = "avx512bw", target_feature = "avx512vl"))] {
+          if #[cfg(target_feature = "avx512bw")] {
             inputs.shuffle(indices) & indices.simd_lt(64)
           } else {
             inputs.shuffle(indices)
