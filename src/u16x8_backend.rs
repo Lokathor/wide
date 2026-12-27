@@ -1207,7 +1207,9 @@ impl u16x8 {
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (Self, Self) {
         pick! {
-          if #[cfg(target_feature="simd128")] {
+          if #[cfg(target_feature="sse2")] {
+            (self * rhs, self.mul_keep_high(rhs))
+          } else if #[cfg(target_feature="simd128")] {
             let low_wide_mul = u32x4_extmul_low_u16x8(self.0, rhs.0);
             let high_wide_mul = u32x4_extmul_high_u16x8(self.0, rhs.0);
             (
