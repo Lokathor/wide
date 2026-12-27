@@ -1156,6 +1156,20 @@ impl u16x8 {
     }
 
     #[inline]
+    pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
+            let [low, high] = cast::<u32x8, [u32x4; 2]>(self.widening_mul(rhs));
+
+            Self(vqmovn_high_u32(vqmovn_u32(low.0), high.0))
+          } else {
+            let (low, high) = self.mul_keep_low_high(rhs);
+            low | high.simd_ne(Self::ZERO)
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let overflow = high.simd_ne(Self::ZERO);
