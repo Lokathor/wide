@@ -1014,18 +1014,17 @@ macro_rules! impl_simd_float {
         // infinity. Such large values are always even integers.
         let big_n_result = x_abs.simd_eq(Self::ONE).select(
           Self::ONE,
-          (x_abs.simd_gt(Self::ONE) ^ n_negative).select(Self::INFINITY, Self::ZERO),
+          Self::INFINITY & (x_abs.simd_gt(Self::ONE) ^ n_negative),
         );
         let z = (n.is_finite() & e_finite).select(z, big_n_result);
 
         // `self` is infinite. The result is negative only for `-inf` and an
         // odd integer `n`.
-        let inf_result = n_negative.select(Self::ZERO, Self::INFINITY)
-          | (self & n.odd_integer_sign());
+        let inf_result = (Self::INFINITY & !n_negative) | (self & n.odd_integer_sign());
         let z = self.is_infinite().select(inf_result, z);
 
         // NaN in either input propagates, except for the two cases below.
-        let z = (self.is_nan() | n.is_nan()).select(self + n, z);
+        let z = z | self.is_nan() | n.is_nan();
 
         // `x.powf(0.0)` and `1.0.powf(n)` are `1.0`, even for NaN.
         (n.simd_eq(Self::ZERO) | self.simd_eq(Self::ONE)).select(Self::ONE, z)

@@ -1314,47 +1314,21 @@ fn test_powf_simd_special_values() {
 
         // Results just above `MAX` overflow to infinity, never to NaN.
         for n in [1.0 + 2.0 * T::EPSILON, 1.0 + 4.0 * T::EPSILON] {
-            let actual = Simd::splat(T::MAX).powf_simd(Simd::splat(n)).to_array();
-            assert_eq!(
-                actual,
-                [T::INFINITY; N],
-                "{}::powf_simd(MAX, {n:?})",
-                std::any::type_name::<Simd>()
-            );
+            let actual = Simd::splat(T::MAX).powf_simd(Simd::splat(n));
+            assert_float_eq!(actual, Simd::INFINITY, dbg!(n));
         }
 
-        // Fill every lane with a different case so lanes are mixed.
+        // Fill every lane with a different case so lanes are mixed. Unlike
+        // `test_powf_simd`, this checks `1.0` and the sign of `0.0` exactly.
         for offset in 0..pairs.len() {
             let x = std::array::from_fn::<T, N, _>(|i| pairs[(offset + i) % pairs.len()].0);
             let n = std::array::from_fn::<T, N, _>(|i| pairs[(offset + i) % pairs.len()].1);
+            let expected = std::array::from_fn::<T, N, _>(|i| Libm::<T>::pow(x[i], n[i]));
             let actual = Simd::from_array(x)
                 .powf_simd(Simd::from_array(n))
                 .to_array();
 
-            for i in 0..N {
-                let expected = Libm::<T>::pow(x[i], n[i]);
-                if expected.is_nan() {
-                    assert!(
-                        actual[i].is_nan(),
-                        "{}::powf_simd({:?}, {:?}) = {:?}, expected NaN",
-                        std::any::type_name::<Simd>(),
-                        x[i],
-                        n[i],
-                        actual[i],
-                    );
-                } else {
-                    assert_eq!(
-                        actual[i].to_bits(),
-                        expected.to_bits(),
-                        "{}::powf_simd({:?}, {:?}) = {:?}, expected {:?}",
-                        std::any::type_name::<Simd>(),
-                        x[i],
-                        n[i],
-                        actual[i],
-                        expected,
-                    );
-                }
-            }
+            assert_float_eq!(actual, expected, dbg!(x, n));
         }
     });
 }
