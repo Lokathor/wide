@@ -581,6 +581,24 @@ impl u32x16 {
     }
 
     #[inline]
+    pub(crate) fn count_ones_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx512vpopcntdq", target_feature="avx512f"))] {
+            Self(_mm512_popcnt_epi32(self.0))
+          } else if #[cfg(target_feature="avx512f")] {
+            // Add the counts of both halves of each element
+            let halves = cast::<u32x16, u16x32>(self).count_ones();
+            halves.cast_signed().dot(i16x32::ONE).cast_unsigned()
+          } else {
+            Self(Inner {
+              lo: self.0.lo.count_ones(),
+              hi: self.0.hi.count_ones(),
+            })
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {

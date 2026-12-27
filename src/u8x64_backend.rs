@@ -570,6 +570,27 @@ impl u8x64 {
     }
 
     #[inline]
+    pub(crate) fn count_ones_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx512bitalg", target_feature="avx512bw"))] {
+            Self(_mm512_popcnt_epi8(self.0))
+          } else if #[cfg(target_feature="avx512bw")] {
+            // Look up the counts of the low and high 4 bits of each element
+            const COUNTS: u8x64 = u8x64::from_array(bytemuck::must_cast(
+              [[0_u8, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4]; 4],
+            ));
+            let shuffle = |indices: Self| Self(_mm512_shuffle_epi8(COUNTS.0, indices.0));
+            shuffle(self & 0xF) + shuffle(self >> 4)
+          } else {
+            Self(Inner {
+              lo: self.0.lo.count_ones(),
+              hi: self.0.hi.count_ones(),
+            })
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512bw")] {

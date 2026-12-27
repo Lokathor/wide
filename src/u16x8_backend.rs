@@ -755,6 +755,31 @@ impl u16x8 {
     }
 
     #[inline]
+    pub(crate) fn count_ones_backend(self) -> Self {
+        // Without an instruction for this, add the counts of both bytes of each
+        // element
+        pick! {
+          if #[cfg(all(target_feature="avx512bitalg", target_feature="avx512vl"))] {
+            Self(_mm_popcnt_epi16(self.0))
+          } else if #[cfg(target_feature="ssse3")] {
+            let bytes = cast::<u16x8, u8x16>(self).count_ones();
+            Self(_mm_maddubs_epi16(bytes.0, _mm_set1_epi8(1)))
+          } else if #[cfg(target_feature="sse2")] {
+            let bytes: Self = cast(cast::<u16x8, u8x16>(self).count_ones());
+            (bytes + (bytes << 8)) >> 8
+          } else if #[cfg(target_feature="simd128")] {
+            let bytes = cast::<u16x8, u8x16>(self).count_ones();
+            Self(u16x8_extadd_pairwise_u8x16(bytes.0))
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
+            let bytes = cast::<u16x8, u8x16>(self).count_ones();
+            Self(vpaddlq_u8(bytes.0))
+          } else {
+            Self::from_array(self.to_array().map(|x| x.count_ones() as u16))
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
