@@ -282,7 +282,7 @@ mod backend_imports {
         u16x32, u32x4, u32x8, u32x16, u64x2, u64x4, u64x8,
         utils::{
             add_mul_hi_lane_u32, add_mul_hi_lane_u64, add_mul_lo_lane_u32, add_mul_lo_lane_u64,
-            add_mul_operand_mask_u32, add_mul_operand_mask_u64, generic_bit_blend,
+            add_mul_operand_mask_u32, add_mul_operand_mask_u64, cold_path, generic_bit_blend,
         },
     };
 }
