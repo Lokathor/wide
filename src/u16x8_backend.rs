@@ -1162,6 +1162,11 @@ impl u16x8 {
             let [low, high] = cast::<u32x8, [u32x4; 2]>(self.widening_mul(rhs));
 
             Self(vqmovn_high_u32(vqmovn_u32(low.0), high.0))
+          } else if #[cfg(target_feature="simd128")] {
+            let [low, high] = cast::<u32x8, [u32x4; 2]>(self.widening_mul(rhs));
+            let max = u32x4::splat(0xffff);
+
+            Self(u16x8_narrow_i32x4(low.min(max).0, high.min(max).0))
           } else {
             let (low, high) = self.mul_keep_low_high(rhs);
             low | high.simd_ne(Self::ZERO)

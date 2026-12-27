@@ -594,6 +594,13 @@ impl i8x16 {
               u8x16(vreinterpretq_u8_s8(low_high.0)),
               i8x16(low_high.1),
             )
+          } else if #[cfg(target_feature="simd128")] {
+            let [low, high] = cast::<i16x16, [i16x8; 2]>(self.widening_mul(rhs));
+
+            (
+              u8x16(i8x16_shuffle::<0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30>(low.0, high.0)),
+              i8x16(i8x16_shuffle::<1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31>(low.0, high.0)),
+            )
           } else {
             // TODO(perf): This implementation looks quite bad. Is there a better
             // one?
@@ -665,7 +672,7 @@ impl i8x16 {
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(target_feature="sse2")] {
+          if #[cfg(any(target_feature="sse2", target_feature="simd128"))] {
             self.mul_keep_low_high(rhs).1
           } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
             let low_wide_mul = vreinterpretq_s8_s16(
