@@ -787,8 +787,20 @@ impl u8x32 {
     pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx2")] {
-            let (low, high) = self.mul_keep_low_high(rhs);
-            low | high.simd_ne(Self::ZERO)
+            // Interleaving with zeros widens the lanes, and packing the products
+            // puts them back in order within each 128-bit half.
+            let zero = Self::ZERO.0;
+            let widen = |x: Self| {
+              [i16x16(_mm256_unpacklo_epi8(x.0, zero)), i16x16(_mm256_unpackhi_epi8(x.0, zero))]
+            };
+            let [a_low, a_high] = widen(self);
+            let [b_low, b_high] = widen(rhs);
+
+            // Packing saturates, but reads products from 32768 up as negative.
+            // `abs` makes them positive and leaves them above 255. It can't do
+            // that for 32768 itself, but no two bytes have that product: it's
+            // 2^15, and a byte is divisible by 2^7 at most.
+            Self(_mm256_packus_epi16((a_low * b_low).abs().0, (a_high * b_high).abs().0))
           } else {
             let [self_a, self_b] = cast::<u8x32, [u8x16; 2]>(self);
             let [rhs_a, rhs_b] = cast::<u8x32, [u8x16; 2]>(rhs);
@@ -840,7 +852,7 @@ impl u8x32 {
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx2")] {
-            self.mul_keep_low_high(rhs).1
+            self.mul_even_odd_high(rhs)
           } else {
             let [self_a, self_b] = cast::<u8x32, [u8x16; 2]>(self);
             let [rhs_a, rhs_b] = cast::<u8x32, [u8x16; 2]>(rhs);
@@ -943,3 +955,4 @@ impl u8x32 {
 }
 
 impl_unsigned_mul_even_odd!(u8x32, u16x16, cfg(target_feature = "avx2"));
+impl_unsigned_mul_even_odd_high!(u8x32, u16x16, cfg(target_feature = "avx2"));

@@ -1141,3 +1141,27 @@ macro_rules! impl_unsigned_mul_even_odd {
         }
     };
 }
+
+/// Implements `mul_even_odd_high`, a `mul_keep_high` for an unsigned 8-bit type
+/// on x86. It's faster than `mul_even_odd` with `join_even_odd`, because the
+/// high byte of each product is already where the result needs it.
+macro_rules! impl_unsigned_mul_even_odd_high {
+    ($Simd:ident, $WideLanes:ident, $cfg:meta) => {
+        #[$cfg]
+        impl $Simd {
+            #[inline]
+            fn mul_even_odd_high(self, rhs: Self) -> Self {
+                let a: $WideLanes = cast(self);
+                let b: $WideLanes = cast(rhs);
+                let low_bytes = $WideLanes::splat(0xff);
+                // The product of two high bytes fills the high half, so its high
+                // byte is in the high byte. Moving one input to the low byte
+                // moves the product down by a byte as well.
+                let even = (a << 8_u32).mul_keep_high(b & low_bytes);
+                let odd = (a & !low_bytes).mul_keep_high(b & !low_bytes);
+
+                cast(low_bytes.bitselect(even, odd))
+            }
+        }
+    };
+}

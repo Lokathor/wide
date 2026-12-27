@@ -503,7 +503,17 @@ impl i8x16 {
     #[inline]
     pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(target_feature="ssse3")] {
+          if #[cfg(target_feature="avx2")] {
+            // With both inputs in the high bytes, the product is in the high half
+            let to_high_bytes = |x: Self| -> [i16x8; 2] {
+              cast([Self::ZERO.interleave_low(x), Self::ZERO.interleave_high(x)])
+            };
+            let [a_low, a_high] = to_high_bytes(self);
+            let [b_low, b_high] = to_high_bytes(rhs);
+            let products = [a_low.mul_keep_high(b_low), a_high.mul_keep_high(b_high)];
+
+            Self::from_i16x16_saturate(cast(products))
+          } else if #[cfg(target_feature="ssse3")] {
             const INDICES: u8x16 = u8x16::from_array([0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15]);
 
             // Packing puts the even lanes before the odd ones
@@ -925,4 +935,8 @@ impl i8x16 {
 }
 }
 
-impl_signed_mul_even_odd!(i8x16, i16x8, cfg(target_feature = "sse2"));
+impl_signed_mul_even_odd!(
+    i8x16,
+    i16x8,
+    cfg(all(target_feature = "sse2", not(target_feature = "avx2")))
+);
