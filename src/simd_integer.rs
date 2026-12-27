@@ -834,6 +834,14 @@ macro_rules! impl_simd_integer {
                 unsafe { core::mem::transmute::<$Simd, [u8; size_of::<$Simd>()]>(self) }
             }
 
+            /// Returns the number of ones in the binary representation of each
+            /// element of `self`.
+            #[inline]
+            #[must_use]
+            pub fn count_ones(self) -> $UnsignedSimd {
+                self.count_ones_backend()
+            }
+
             /// Bitwise selection.
             ///
             /// For each bit of `self`:
@@ -971,6 +979,11 @@ macro_rules! simd_integer_backend_signed_autofill {
         fn unbounded_shl_scalar_backend(self, rhs: u32) -> Self {
             // Shift left is the same for unsigned and signed integers.
             self.cast_unsigned().unbounded_shl_scalar(rhs).cast_signed()
+        }
+
+        #[inline]
+        fn count_ones_backend(self) -> $UnsignedSimd {
+            self.cast_unsigned().count_ones()
         }
 
         #[inline]

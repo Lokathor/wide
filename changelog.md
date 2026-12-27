@@ -21,6 +21,9 @@
 * [#443](https://github.com/Lokathor/wide/pull/443): Add `shuffle_consts`
   function to `u64x4`, `i64x4`, `f64x4`
 
+* [#461](https://github.com/Lokathor/wide/pull/461): Add SIMD integer function
+  `count_ones`
+
 * [#413](https://github.com/Lokathor/wide/pull/413): Add the Nightly-only
   `nightly_wasm64` cargo feature to support `wasm64` with `simd128`
 

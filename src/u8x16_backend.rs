@@ -934,6 +934,33 @@ impl u8x16 {
     }
 
     #[inline]
+    pub(crate) fn count_ones_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx512bitalg", target_feature="avx512vl"))] {
+            Self(_mm_popcnt_epi8(self.0))
+          } else if #[cfg(target_feature="ssse3")] {
+            // Look up the counts of the low and high 4 bits of each element
+            const COUNTS: u8x16 = u8x16::from_array([0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4]);
+            COUNTS.shuffle(self & 0xF) + COUNTS.shuffle(self >> 4)
+          } else if #[cfg(target_feature="sse2")] {
+            // Add up the bits in pairs, then in groups of 4 and 8
+            let pairs = self - ((self >> 1) & 0x55_u8);
+            let nibbles = (pairs & 0x33_u8) + ((pairs >> 2) & 0x33_u8);
+            // The bits that a 16-bit shift moves in from the neighbouring element
+            // are masked out at the end
+            let high_nibbles: Self = cast(cast::<u8x16, u16x8>(nibbles) >> 4);
+            (nibbles + high_nibbles) & 0xF_u8
+          } else if #[cfg(target_feature="simd128")] {
+            Self(u8x16_popcnt(self.0))
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
+            Self(vcntq_u8(self.0))
+          } else {
+            Self::from_array(self.to_array().map(|x| x.count_ones() as u8))
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {

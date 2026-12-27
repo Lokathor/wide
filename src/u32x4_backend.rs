@@ -666,6 +666,30 @@ impl u32x4 {
     }
 
     #[inline]
+    pub(crate) fn count_ones_backend(self) -> Self {
+        // Without an instruction for this, add the counts of both halves of each
+        // element
+        pick! {
+          if #[cfg(all(target_feature="avx512vpopcntdq", target_feature="avx512vl"))] {
+            Self(_mm_popcnt_epi32(self.0))
+          } else if #[cfg(target_feature="sse2")] {
+            let halves = cast::<u32x4, u16x8>(self).count_ones();
+            halves.cast_signed().dot(i16x8::ONE).cast_unsigned()
+          } else if #[cfg(target_feature="simd128")] {
+            let halves = cast::<u32x4, u16x8>(self).count_ones();
+            // The counts are never negative, so the signed addition gives the
+            // same result, and it's faster because x86 has an instruction for it
+            Self(i32x4_extadd_pairwise_i16x8(halves.0))
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
+            let halves = cast::<u32x4, u16x8>(self).count_ones();
+            Self(vpaddlq_u16(halves.0))
+          } else {
+            Self::from_array(self.to_array().map(u32::count_ones))
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {

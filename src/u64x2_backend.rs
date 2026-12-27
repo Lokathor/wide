@@ -616,6 +616,28 @@ impl u64x2 {
     }
 
     #[inline]
+    pub(crate) fn count_ones_backend(self) -> Self {
+        // Without an instruction for this, add the counts of the smaller parts of
+        // each element
+        pick! {
+          if #[cfg(all(target_feature="avx512vpopcntdq", target_feature="avx512vl"))] {
+            Self(_mm_popcnt_epi64(self.0))
+          } else if #[cfg(target_feature="sse2")] {
+            let bytes = cast::<u64x2, u8x16>(self).count_ones();
+            Self(_mm_sad_epu8(bytes.0, _mm_setzero_si128()))
+          } else if #[cfg(target_feature="simd128")] {
+            let halves: Self = cast(cast::<u64x2, u32x4>(self).count_ones());
+            (halves + (halves >> 32)) & 0xFF_u64
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
+            let halves = cast::<u64x2, u32x4>(self).count_ones();
+            Self(vpaddlq_u32(halves.0))
+          } else {
+            Self::from_array(self.to_array().map(|x| u64::from(x.count_ones())))
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
