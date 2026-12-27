@@ -1301,7 +1301,7 @@ impl f32x4 {
         let ej = cast::<_, i32x4>(ei + (cast::<_, i32x4>(z) >> 23));
 
         let overflow =
-            cast::<_, f32x4>(!ej.simd_lt(i32x4::splat(0x0FF))) | (ee.simd_gt(f32x4::splat(300.0)));
+            cast::<_, f32x4>(ej.simd_ge(i32x4::splat(0x0FF))) | (ee.simd_gt(f32x4::splat(300.0)));
         let underflow =
             cast::<_, f32x4>(ej.simd_lt(i32x4::splat(0x000))) | (ee.simd_lt(f32x4::splat(-300.0)));
 
