@@ -170,7 +170,7 @@ impl f32x16 {
             _mm512_movepi32_mask(_mm512_castps_si512(self.0)) != 0
           } else {
             let [self_lo, self_hi] = cast::<f32x16, [f32x8; 2]>(self);
-            self_lo.any() || self_hi.any()
+            (self_lo | self_hi).any()
           }
         }
     }
@@ -182,7 +182,7 @@ impl f32x16 {
             _mm512_movepi32_mask(_mm512_castps_si512(self.0)) == !0_u16
           } else {
             let [self_lo, self_hi] = cast::<f32x16, [f32x8; 2]>(self);
-            self_lo.all() && self_hi.all()
+            (self_lo & self_hi).all()
           }
         }
     }
@@ -1030,6 +1030,7 @@ impl f32x16 {
         if (x_finite & y_finite & (e_finite | x_zero)).all() {
             return z;
         }
+        cold_path();
 
         (self.is_nan() | n.is_nan()).select(self + n, z)
     }
@@ -1072,6 +1073,7 @@ impl f32x16 {
         let finite = self.is_finite();
         let neg_underflow = self.simd_lt(min_x) & finite;
         if neg_underflow.all() {
+            cold_path();
             return Self::ZERO;
         }
         let max_r = f32x16::from(127.0);
@@ -1116,6 +1118,7 @@ impl f32x16 {
         let finite = self.is_finite();
         let neg_underflow = self.simd_lt(min_x) & finite;
         if neg_underflow.all() {
+            cold_path();
             return Self::ZERO;
         }
 
@@ -1159,6 +1162,7 @@ impl f32x16 {
         if !out_of_range.any() {
             return res;
         }
+        cold_path();
         let is_pos_sub = cast::<_, Self>(bits.simd_gt(i32x16::ZERO) & bits.simd_lt(i32x16::splat(0x0080_0000)));
         let res = if is_pos_sub.any() {
             is_pos_sub.select(self.ln_subnormal_slow(is_pos_sub), res)
@@ -1179,6 +1183,7 @@ impl f32x16 {
         let a = self.abs();
         let zero = a.simd_eq(Self::ZERO);
         if zero.all() {
+            cold_path();
             return self; // preserves -0.0
         }
         let inf = a.is_infinite();
@@ -1362,6 +1367,7 @@ impl f32x16 {
         // check for special case: x and y are both +/- INF
         let both_infinite = x.is_infinite() & y.is_infinite();
         if both_infinite.any() {
+            cold_path();
             let minus_one = -Self::ONE;
             x2 = both_infinite.select(x2 & minus_one, x2);
             y2 = both_infinite.select(y2 & minus_one, y2);
@@ -1515,6 +1521,7 @@ impl f32x16 {
         // IEEE simd_lt returns false for NaN, so NaN lanes can't reach here.
         // -inf is < -17.329, and exp_m1(-inf) = -1.0, also correct.
         if self.simd_lt(f32x16::from(-17.329)).all() {
+            cold_path();
             return f32x16::from(-1.0);
         }
         const_f32_as_f32x16!(P0, 1.0 / 2.0);
@@ -1581,7 +1588,10 @@ impl f32x16 {
         let ln_u = Self::ln(u);
         let correction = self * (ln_u / (u - Self::ONE));
         let result = eq.select(self, correction);
-        let over = u.is_infinite();
+        // Without a native `is_infinite`, it's cheaper to check that adding 1 changed nothing.
+        // That's also true for very large values, where ln(1+x) rounds to ln(x).
+        let over =
+            if cfg!(target_feature = "avx512dq") { u.is_infinite() } else { u.simd_eq(self) };
         over.select(ln_u, result)
     }
 
@@ -1603,6 +1613,7 @@ impl f32x16 {
         // Avoid premature overflow when exp(|x|) overflows while sinh(|x|) = exp(|x|)/2 is still finite.
         let large = a.simd_gt(f32x16::from(88.0));
         if large.any() {
+            cold_path();
             let h = (a * Self::HALF).exp();
             exp_based = large.select(h * (h * Self::HALF), exp_based);
         }
@@ -1628,6 +1639,7 @@ impl f32x16 {
         // Avoid premature overflow when exp(|x|) overflows while cosh(|x|) = exp(|x|)/2 is still finite.
         let large = a.simd_gt(f32x16::from(88.0));
         if large.any() {
+            cold_path();
             let h = (a * Self::HALF).exp();
             exp_based = large.select(h * (h * Self::HALF), exp_based);
         }
@@ -1642,6 +1654,7 @@ impl f32x16 {
         let a = self.abs();
         let large = a.simd_gt(f32x16::from(9.011));
         if large.all() {
+            cold_path();
             return Self::ONE.flipsign(self);
         }
         let small = a.simd_lt(f32x16::from(2e-4));
@@ -1670,13 +1683,13 @@ impl f32x16 {
         let min_exp = f32x16::from(-126.0);
         let is_sub = self.simd_lt(min_exp);
         if is_sub.any() {
-            let valid = self.simd_ge(f32x16::from(-149.0));
-            let shift_f = self + f32x16::from(149.0);
-            let mut shift_i = shift_f.trunc_int();
-            shift_i = cast::<_, i32x16>(valid).select(shift_i, i32x16::ZERO);
-            let mantissa = i32x16::ONE << shift_i;
-            let sub_result = cast::<_, f32x16>(mantissa);
-            let sub_result = valid.select(sub_result, f32x16::ZERO);
+            cold_path();
+            // 2^n = 2^(n + 126) * 2^-126. The product rounds to zero from
+            // n = -150 down.
+            let n = self.fast_max(f32x16::from(-150.0));
+            let a = n + (f32x16::from(126.0) + bias + pow2_23);
+            let c = cast::<_, i32x16>(a) << 23;
+            let sub_result = cast::<_, f32x16>(c) * Self::MIN_POSITIVE;
             is_sub.select(sub_result, std_result)
         } else {
             std_result

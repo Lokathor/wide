@@ -772,6 +772,13 @@ macro_rules! polynomial_13 {
     }};
 }
 
+/// Tells the compiler that the branch calling this is rarely taken, so that it
+/// keeps the code of that branch out of the usual path.
+// TODO: replace with `core::hint::cold_path` once MSRV is >= 1.95
+#[cold]
+#[inline(always)]
+pub fn cold_path() {}
+
 /// A mask for the low `W` bits, the only part of a 64-bit `add_mul_lo` or
 /// `add_mul_hi` operand that is read.
 #[inline]

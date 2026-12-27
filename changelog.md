@@ -92,6 +92,10 @@
 * [#434](https://github.com/Lokathor/wide/pull/434): Speed up
   `interleave_high` on `aarch64` NEON for 8-bit and 16-bit integer vectors
 
+* [#459](https://github.com/Lokathor/wide/pull/459): Speed up `sinh`, `cosh` and
+  other functions for `f32x*` and `f64x*` by marking rarely taken branches as
+  cold
+
 ### Fixed
 
 * [#438](https://github.com/Lokathor/wide/issues/438): Fix inexact range

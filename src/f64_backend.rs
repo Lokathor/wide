@@ -1,7 +1,7 @@
 #[cfg(not(feature = "std"))]
 use bytemuck::must_cast as cast;
 
-use crate::{f64x2, f64x4, f64x8, i64x2, i64x4, i64x8};
+use crate::{f64x2, f64x4, f64x8, i64x2, i64x4, i64x8, utils::cold_path};
 
 macro_rules! n {
     ($f64xN:ident, $i64xN:ident) => {
@@ -39,6 +39,7 @@ macro_rules! n {
                 // This branch must precede the packed arithmetic so unsafe inactive lanes cannot
                 // overflow or underflow inside the error-free transforms.
                 if !(a_safe & b_safe & c_safe).all() {
+                    cold_path();
                     #[cfg(feature = "std")]
                     return Self::from_array(core::array::from_fn(|i| {
                         a.to_array()[i].mul_add(b.to_array()[i], c.to_array()[i])
@@ -95,6 +96,7 @@ macro_rules! n {
                 // Zero has the same fraction shape but cannot need correction.
                 // Exclude both signs of zero to avoid unnecessary work for exact arithmetic.
                 if (special_fraction & !v_high.simd_eq(0.0).to_bits()).any() {
+                    cold_path();
                     // Fast2Sum(product_low, sum_low), after the same magnitude sort.
                     let product_low_larger = sum_low.abs().simd_lt(product_low.abs());
                     let v_large = product_low_larger.select(product_low, sum_low);
