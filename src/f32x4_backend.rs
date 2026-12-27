@@ -184,6 +184,8 @@ impl f32x4 {
         pick! {
           if #[cfg(target_feature="simd128")] {
             v128_any_true(self.0)
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
+            self.to_bits().any()
           } else {
             self.to_bitmask() != 0
           }
@@ -195,6 +197,8 @@ impl f32x4 {
         pick! {
           if #[cfg(target_feature="simd128")] {
             u32x4_all_true(self.0)
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
+            self.to_bits().all()
           } else {
             // four lanes
             self.to_bitmask() == 0b1111
@@ -1310,6 +1314,7 @@ impl f32x4 {
 
         // Check for overflow/underflow
         let z = if (overflow | underflow).any() {
+            cold_path();
             let z = underflow.select(f32x4::ZERO, z);
             overflow.select(Self::infinity(), z)
         } else {
@@ -1348,6 +1353,7 @@ impl f32x4 {
         if (x_finite & y_finite & (e_finite | x_zero)).all() {
             return z;
         }
+        cold_path();
 
         self.powf_simd_special_cases(n, z, e_finite)
     }
@@ -1403,6 +1409,7 @@ impl f32x4 {
         let finite = self.is_finite();
         let neg_underflow = self.simd_lt(min_x) & finite;
         if neg_underflow.all() {
+            cold_path();
             return Self::ZERO;
         }
         let max_r = f32x4::from(127.0);
@@ -1447,6 +1454,7 @@ impl f32x4 {
         let finite = self.is_finite();
         let neg_underflow = self.simd_lt(min_x) & finite;
         if neg_underflow.all() {
+            cold_path();
             return Self::ZERO;
         }
 
@@ -1490,6 +1498,7 @@ impl f32x4 {
         if !out_of_range.any() {
             return res;
         }
+        cold_path();
         let is_pos_sub = cast::<_, Self>(bits.simd_gt(i32x4::ZERO) & bits.simd_lt(i32x4::splat(0x0080_0000)));
         let res = if is_pos_sub.any() {
             is_pos_sub.select(self.ln_subnormal_slow(is_pos_sub), res)
@@ -1510,6 +1519,7 @@ impl f32x4 {
         let a = self.abs();
         let zero = a.simd_eq(Self::ZERO);
         if zero.all() {
+            cold_path();
             return self; // preserves -0.0
         }
         let inf = a.is_infinite();
@@ -1693,6 +1703,7 @@ impl f32x4 {
         // check for special case: x and y are both +/- INF
         let both_infinite = x.is_infinite() & y.is_infinite();
         if both_infinite.any() {
+            cold_path();
             let minus_one = -Self::ONE;
             x2 = both_infinite.select(x2 & minus_one, x2);
             y2 = both_infinite.select(y2 & minus_one, y2);
@@ -1846,6 +1857,7 @@ impl f32x4 {
         // IEEE simd_lt returns false for NaN, so NaN lanes can't reach here.
         // -inf is < -17.329, and exp_m1(-inf) = -1.0, also correct.
         if self.simd_lt(f32x4::from(-17.329)).all() {
+            cold_path();
             return f32x4::from(-1.0);
         }
         const_f32_as_f32x4!(P0, 1.0 / 2.0);
@@ -1912,7 +1924,10 @@ impl f32x4 {
         let ln_u = Self::ln(u);
         let correction = self * (ln_u / (u - Self::ONE));
         let result = eq.select(self, correction);
-        let over = u.is_infinite();
+        // Without a native `is_infinite`, it's cheaper to check that adding 1 changed nothing.
+        // That's also true for very large values, where ln(1+x) rounds to ln(x).
+        let over =
+            if cfg!(target_feature = "avx512dq") { u.is_infinite() } else { u.simd_eq(self) };
         over.select(ln_u, result)
     }
 
@@ -1934,6 +1949,8 @@ impl f32x4 {
         // Avoid premature overflow when exp(|x|) overflows while sinh(|x|) = exp(|x|)/2 is still finite.
         let large = a.simd_gt(f32x4::from(88.0));
         if large.any() {
+            // No `cold_path()`: LLVM would call `exp` instead of inlining it, and loops would no
+            // longer keep all their values in registers.
             let h = (a * Self::HALF).exp();
             exp_based = large.select(h * (h * Self::HALF), exp_based);
         }
@@ -1959,6 +1976,8 @@ impl f32x4 {
         // Avoid premature overflow when exp(|x|) overflows while cosh(|x|) = exp(|x|)/2 is still finite.
         let large = a.simd_gt(f32x4::from(88.0));
         if large.any() {
+            // No `cold_path()`: LLVM would call `exp` instead of inlining it, and loops would no
+            // longer keep all their values in registers.
             let h = (a * Self::HALF).exp();
             exp_based = large.select(h * (h * Self::HALF), exp_based);
         }
@@ -1973,6 +1992,7 @@ impl f32x4 {
         let a = self.abs();
         let large = a.simd_gt(f32x4::from(9.011));
         if large.all() {
+            cold_path();
             return Self::ONE.flipsign(self);
         }
         let small = a.simd_lt(f32x4::from(2e-4));
@@ -2026,13 +2046,13 @@ impl f32x4 {
         let min_exp = f32x4::from(-126.0);
         let is_sub = self.simd_lt(min_exp);
         if is_sub.any() {
-            let valid = self.simd_ge(f32x4::from(-149.0));
-            let shift_f = self + f32x4::from(149.0);
-            let mut shift_i = shift_f.trunc_int();
-            shift_i = cast::<_, i32x4>(valid).select(shift_i, i32x4::ZERO);
-            let mantissa = i32x4::ONE << shift_i;
-            let sub_result = cast::<_, f32x4>(mantissa);
-            let sub_result = valid.select(sub_result, f32x4::ZERO);
+            cold_path();
+            // 2^n = 2^(n + 126) * 2^-126. The product rounds to zero from
+            // n = -150 down.
+            let n = self.fast_max(f32x4::from(-150.0));
+            let a = n + (f32x4::from(126.0) + bias + pow2_23);
+            let c = cast::<_, i32x4>(a) << 23;
+            let sub_result = cast::<_, f32x4>(c) * Self::MIN_POSITIVE;
             is_sub.select(sub_result, std_result)
         } else {
             std_result

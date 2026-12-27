@@ -748,6 +748,21 @@ impl u8x64 {
     }
 
     #[inline]
+    pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
+        pick! {
+          if #[cfg(target_feature="avx512bw")] {
+            let (low, high) = self.mul_keep_low_high(rhs);
+            low | high.simd_ne(Self::ZERO)
+          } else {
+            let [self_a, self_b] = cast::<u8x64, [u8x32; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<u8x64, [u8x32; 2]>(rhs);
+
+            cast([self_a.saturating_mul(rhs_a), self_b.saturating_mul(rhs_b)])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let overflow = high.simd_ne(Self::ZERO);
@@ -756,29 +771,36 @@ impl u8x64 {
 
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (Self, Self) {
-        // There is no `_mm512_mullo_epi8`/`_mm512_mulhi_epu8` intrinsic, so there
-        // is no `avx512bw` optimization.
+        pick! {
+          if #[cfg(target_feature="avx512bw")] {
+            let [even, odd] = self.mul_even_odd(rhs);
+            Self::join_even_odd(even, odd)
+          } else {
+            let [self_a, self_b] = cast::<u8x64, [u8x32; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<u8x64, [u8x32; 2]>(rhs);
 
-        let [self_a, self_b] = cast::<u8x64, [u8x32; 2]>(self);
-        let [rhs_a, rhs_b] = cast::<u8x64, [u8x32; 2]>(rhs);
-
-        let result_a = self_a.mul_keep_low_high(rhs_a);
-        let result_b = self_b.mul_keep_low_high(rhs_b);
-        (
-            cast([result_a.0, result_b.0]),
-            cast([result_a.1, result_b.1]),
-        )
+            let result_a = self_a.mul_keep_low_high(rhs_a);
+            let result_b = self_b.mul_keep_low_high(rhs_b);
+            (
+              cast([result_a.0, result_b.0]),
+              cast([result_a.1, result_b.1]),
+            )
+          }
+        }
     }
 
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
-        // There is no `_mm512_mulhi_epu8` intrinsic, so there is no `avx512bw`
-        // optimization.
+        pick! {
+          if #[cfg(target_feature="avx512bw")] {
+            self.mul_keep_low_high(rhs).1
+          } else {
+            let [self_a, self_b] = cast::<u8x64, [u8x32; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<u8x64, [u8x32; 2]>(rhs);
 
-        let [self_a, self_b] = cast::<u8x64, [u8x32; 2]>(self);
-        let [rhs_a, rhs_b] = cast::<u8x64, [u8x32; 2]>(rhs);
-
-        cast([self_a.mul_keep_high(rhs_a), self_b.mul_keep_high(rhs_b)])
+            cast([self_a.mul_keep_high(rhs_a), self_b.mul_keep_high(rhs_b)])
+          }
+        }
     }
 }
 }
@@ -810,3 +832,5 @@ impl u8x64 {
     }
 }
 }
+
+impl_unsigned_mul_even_odd!(u8x64, u16x32, cfg(target_feature = "avx512bw"));

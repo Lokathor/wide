@@ -1,4 +1,4 @@
-use crate::{f32x4, f32x8, f64x4, f64x8};
+use crate::{f32x4, f32x8, f64x4, f64x8, utils::cold_path};
 
 macro_rules! n_where_f64_is_supported {
     ($f32xN:ident, $f64xN:ident) => {
@@ -43,8 +43,8 @@ macro_rules! n_where_f64_is_supported {
                 // and on uniform numeric values in [-1, 1) it fires once in 17k calls (empirically).
                 // So it is worth putting under an `if` despite the branch misprediction penalty.
                 // Outlining this into a #[cold] function regresses performance on both fast and slow paths.
-                // TODO: try using std::hint::cold_path() once MSRV is >= 1.95 and see if that does anything
                 if any_round_to_odd {
+                    cold_path();
                     // Knuth's unconditional TwoSum establishes
                     // `sum + error == product + c` exactly. If a candidate addition was
                     // inexact and its rounded f64 significand is even, shift it by one ULP toward
@@ -53,7 +53,8 @@ macro_rules! n_where_f64_is_supported {
                     let error = (product - (sum - r#virtual)) + (c - r#virtual);
 
                     let sum_bits = sum.to_bits().cast_signed();
-                    let even = (sum_bits & 1).simd_eq(0);
+                    // All ones if the lowest bit is 0, and zero if it is 1.
+                    let even = (sum_bits & 1) - 1;
                     // Negate the sign bit and set the low bit: -1 if signs differ, +1 otherwise.
                     let sign = ((sum_bits ^ error.to_bits().cast_signed()).cast_unsigned()
                         >> 63u32)

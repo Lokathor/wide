@@ -772,6 +772,13 @@ macro_rules! polynomial_13 {
     }};
 }
 
+/// Tells the compiler that the branch calling this is rarely taken, so that it
+/// keeps the code of that branch out of the usual path.
+// TODO: replace with `core::hint::cold_path` once MSRV is >= 1.95
+#[cold]
+#[inline(always)]
+pub fn cold_path() {}
+
 /// A mask for the low `W` bits, the only part of a 64-bit `add_mul_lo` or
 /// `add_mul_hi` operand that is read.
 #[inline]
@@ -1078,4 +1085,59 @@ macro_rules! transpose_squares {
         let squares = [$($Square::transpose($rows[$y].map(|row| row[$x]))),*];
         core::array::from_fn(|lane| [$(squares[$y][lane]),*])
     }};
+}
+
+/// Implements `mul_even_odd` for a signed 8-bit type on x86, which has no 8-bit
+/// multiplication. It returns the 16-bit products of the even and of the odd
+/// lanes, which is faster than widening each half of the inputs.
+macro_rules! impl_signed_mul_even_odd {
+    ($Simd:ident, $WideLanes:ident, $cfg:meta) => {
+        #[$cfg]
+        impl $Simd {
+            #[inline]
+            fn mul_even_odd(self, rhs: Self) -> [$WideLanes; 2] {
+                let a: $WideLanes = cast(self);
+                let b: $WideLanes = cast(rhs);
+                let high_bytes = $WideLanes::splat(!0xff);
+                // With both inputs in the high bytes, the product is in the high
+                // half. The odd lanes are already there, and clearing the even
+                // ones is faster than shifting them out.
+                [
+                    (a << 8_u32).mul_keep_high(b << 8_u32),
+                    (a & high_bytes).mul_keep_high(b & high_bytes),
+                ]
+            }
+        }
+    };
+}
+
+/// Implements `mul_even_odd` for an unsigned 8-bit type, like
+/// `impl_signed_mul_even_odd!`, and `join_even_odd`, which splits such products
+/// of either signedness into their low and high bytes, in the order of the
+/// original lanes.
+macro_rules! impl_unsigned_mul_even_odd {
+    ($Simd:ident, $WideLanes:ident, $cfg:meta) => {
+        #[$cfg]
+        impl $Simd {
+            #[inline]
+            fn mul_even_odd(self, rhs: Self) -> [$WideLanes; 2] {
+                let a: $WideLanes = cast(self);
+                let b: $WideLanes = cast(rhs);
+                let low_bytes = $WideLanes::splat(0xff);
+                [
+                    (a & low_bytes) * (b & low_bytes),
+                    (a >> 8_u32) * (b >> 8_u32),
+                ]
+            }
+
+            #[inline]
+            pub(crate) fn join_even_odd(even: $WideLanes, odd: $WideLanes) -> (Self, Self) {
+                let low_bytes = $WideLanes::splat(0xff);
+                (
+                    cast(low_bytes.bitselect(even, odd << 8_u32)),
+                    cast(low_bytes.bitselect(even >> 8_u32, odd)),
+                )
+            }
+        }
+    };
 }

@@ -392,6 +392,21 @@ impl i16x8 {
     }
 
     #[inline]
+    pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
+        pick! {
+          if #[cfg(target_feature="sse2")] {
+            let low = self * rhs;
+            let high = self.mul_keep_high(rhs);
+            let products = [low.interleave_low(high), low.interleave_high(high)];
+
+            Self::from_i32x8_saturate(cast(products))
+          } else {
+            Self::from_i32x8_saturate(self.widening_mul(rhs))
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let low = cast::<u16x8, i16x8>(low);
@@ -446,7 +461,9 @@ impl i16x8 {
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (u16x8, i16x8) {
         pick! {
-          if #[cfg(target_feature="simd128")] {
+          if #[cfg(target_feature="sse2")] {
+            (cast(self * rhs), self.mul_keep_high(rhs))
+          } else if #[cfg(target_feature="simd128")] {
             let low_wide_mul = i32x4_extmul_low_i16x8(self.0, rhs.0);
             let high_wide_mul = i32x4_extmul_high_i16x8(self.0, rhs.0);
             (

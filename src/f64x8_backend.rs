@@ -170,7 +170,7 @@ impl f64x8 {
             _mm512_movepi64_mask(_mm512_castpd_si512(self.0)) != 0
           } else {
             let [self_lo, self_hi] = cast::<f64x8, [f64x4; 2]>(self);
-            self_lo.any() || self_hi.any()
+            (self_lo | self_hi).any()
           }
         }
     }
@@ -182,7 +182,7 @@ impl f64x8 {
             _mm512_movepi64_mask(_mm512_castpd_si512(self.0)) == 0b11111111
           } else {
             let [self_lo, self_hi] = cast::<f64x8, [f64x4; 2]>(self);
-            self_lo.all() && self_hi.all()
+            (self_lo & self_hi).all()
           }
         }
     }
@@ -1000,6 +1000,7 @@ impl f64x8 {
 
         // Check for overflow/underflow
         let z = if (overflow | underflow).any() {
+            cold_path();
             let z = underflow.select(f64x8::ZERO, z);
             overflow.select(Self::infinity(), z)
         } else {
@@ -1040,6 +1041,7 @@ impl f64x8 {
         if (x_finite & y_finite & (e_finite | x_zero)).all() {
             return z;
         }
+        cold_path();
 
         self.powf_simd_special_cases(n, z, e_finite)
     }
@@ -1083,6 +1085,7 @@ impl f64x8 {
         // x < min_x: e^x underflows to 0 -- skip the entire pipeline
         let neg_underflow = self.simd_lt(min_x) & finite;
         if neg_underflow.all() {
+            cold_path();
             return Self::ZERO;
         }
         let max_r = f64x8::from(1023.0);
@@ -1128,6 +1131,7 @@ impl f64x8 {
         let finite = self.is_finite();
         let neg_underflow = self.simd_lt(min_x) & finite;
         if neg_underflow.all() {
+            cold_path();
             return Self::ZERO;
         }
 
@@ -1188,6 +1192,7 @@ impl f64x8 {
                 let has_pos_sub = is_pos_sub.any();
             }
         }
+        cold_path();
         let res = if has_pos_sub {
             is_pos_sub.select(self.ln_subnormal_slow(is_pos_sub), res)
         } else {
@@ -1206,6 +1211,7 @@ impl f64x8 {
         let a = self.abs();
         let zero = a.simd_eq(Self::ZERO);
         if zero.all() {
+            cold_path();
             return self; // preserves -0.0
         }
         let inf = a.is_infinite();
@@ -1524,6 +1530,7 @@ impl f64x8 {
         // check for special case: x and y are both +/- INF
         let both_infinite = x.is_infinite() & y.is_infinite();
         if both_infinite.any() {
+            cold_path();
             let minus_one = -Self::ONE;
             x2 = both_infinite.select(x2 & minus_one, x2);
             y2 = both_infinite.select(y2 & minus_one, y2);
@@ -1766,6 +1773,7 @@ impl f64x8 {
         // IEEE simd_lt returns false for NaN, so NaN lanes can't reach here.
         // -inf is < -37.429, and exp_m1(-inf) = -1.0, also correct.
         if self.simd_lt(f64x8::from(-37.429)).all() {
+            cold_path();
             return f64x8::from(-1.0);
         }
         // max_x = ln(f64::MAX) ≈ 709.7827129, max_r = 1023 (IEEE max normal
@@ -1820,7 +1828,10 @@ impl f64x8 {
         let ln_u = Self::ln(u);
         let correction = self * (ln_u / (u - Self::ONE));
         let result = eq.select(self, correction);
-        let over = u.is_infinite();
+        // Without a native `is_infinite`, it's cheaper to check that adding 1 changed nothing.
+        // That's also true for very large values, where ln(1+x) rounds to ln(x).
+        let over =
+            if cfg!(target_feature = "avx512dq") { u.is_infinite() } else { u.simd_eq(self) };
         over.select(ln_u, result)
     }
 
@@ -1845,6 +1856,7 @@ impl f64x8 {
         // Avoid premature overflow when exp(|x|) overflows while sinh(|x|) = exp(|x|)/2 is still finite.
         let large = a.simd_gt(f64x8::from(709.0));
         if large.any() {
+            cold_path();
             let h = (a * Self::HALF).exp();
             exp_based = large.select(h * (h * Self::HALF), exp_based);
         }
@@ -1874,6 +1886,7 @@ impl f64x8 {
         // Avoid premature overflow when exp(|x|) overflows while cosh(|x|) = exp(|x|)/2 is still finite.
         let large = a.simd_gt(f64x8::from(709.0));
         if large.any() {
+            cold_path();
             let h = (a * Self::HALF).exp();
             exp_based = large.select(h * (h * Self::HALF), exp_based);
         }
@@ -1888,6 +1901,7 @@ impl f64x8 {
         let a = self.abs();
         let large = a.simd_gt(f64x8::from(19.062));
         if large.all() {
+            cold_path();
             return Self::ONE.flipsign(self);
         }
         let small = a.simd_lt(f64x8::from(5e-8));
@@ -1916,13 +1930,13 @@ impl f64x8 {
         let min_exp = f64x8::from(-1022.0);
         let is_sub = self.simd_lt(min_exp);
         if is_sub.any() {
-            let valid = self.simd_ge(f64x8::from(-1074.0));
-            let shift_f = self + f64x8::from(1074.0);
-            let mut shift_i = shift_f.trunc_int();
-            shift_i = cast::<_, i64x8>(valid).select(shift_i, i64x8::ZERO);
-            let mantissa = i64x8::ONE << shift_i;
-            let sub_result = cast::<_, f64x8>(mantissa);
-            let sub_result = valid.select(sub_result, f64x8::ZERO);
+            cold_path();
+            // 2^n = 2^(n + 1022) * 2^-1022. The product rounds to zero from
+            // n = -1075 down.
+            let n = self.fast_max(f64x8::from(-1075.0));
+            let a = n + (f64x8::from(1022.0) + bias + pow2_52);
+            let c = cast::<_, i64x8>(a) << 52;
+            let sub_result = cast::<_, f64x8>(c) * Self::MIN_POSITIVE;
             is_sub.select(sub_result, std_result)
         } else {
             std_result
