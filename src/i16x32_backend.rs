@@ -258,13 +258,16 @@ impl i16x32 {
 
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
-        // x86 has no `_mm512_mul_epi16` intrinsic so there is no `avx512`
-        // optimization.
+        pick! {
+          if #[cfg(target_feature="avx512bw")] {
+            Self(_mm512_mulhi_epi16(self.0, rhs.0))
+          } else {
+            let [self_a, self_b] = cast::<i16x32, [i16x16; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i16x32, [i16x16; 2]>(rhs);
 
-        let [self_a, self_b] = cast::<i16x32, [i16x16; 2]>(self);
-        let [rhs_a, rhs_b] = cast::<i16x32, [i16x16; 2]>(rhs);
-
-        cast([self_a.mul_keep_high(rhs_a), self_b.mul_keep_high(rhs_b)])
+            cast([self_a.mul_keep_high(rhs_a), self_b.mul_keep_high(rhs_b)])
+          }
+        }
     }
 }
 }
