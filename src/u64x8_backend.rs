@@ -148,6 +148,19 @@ impl u64x8 {
           if #[cfg(target_feature="avx512dq")] {
             // use f64 move_mask since it is the same size as i64
             _mm512_movepi64_mask(self.0) as u32
+          } else if #[cfg(target_feature="avx2")] {
+            // the top half of each lane has its sign, but the shuffle works on
+            // 128-bit halves, so its result has the middle two quarters swapped
+            let [lo, hi]: [__m256; 2] = cast(self);
+            let tops = _mm256_shuffle_ps::<0b11_01_11_01>(lo, hi);
+            let tops = _mm256_permute4x64_pd::<0b11_01_10_00>(cast(tops));
+            _mm256_movemask_ps(cast(tops)) as u32
+          } else if #[cfg(target_feature="sse2")] {
+            // the top half of each lane has its sign
+            let [a, b, c, d]: [__m128; 4] = cast(self);
+            let lo = _mm_shuffle_ps::<0b11_01_11_01>(a, b);
+            let hi = _mm_shuffle_ps::<0b11_01_11_01>(c, d);
+            cast::<_, f32x8>([lo, hi]).to_bitmask()
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             // narrowing both halves of each lane leaves a mask of half the width
             let halves: [i32x8; 2] = cast(self);
@@ -160,7 +173,8 @@ impl u64x8 {
             let hi = i16x8_narrow_i32x4(hi.lo.0, hi.hi.0);
             i16x8_bitmask(i16x8_narrow_i32x4(lo, hi)) as u32
           } else {
-            f64x8::to_bitmask(cast(self))
+            let [lo, hi]: [u64x4; 2] = cast(self);
+            lo.to_bitmask() | (hi.to_bitmask() << 4)
           }
         }
     }
