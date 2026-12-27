@@ -56,6 +56,9 @@
   `simd128` for `u16x16`, `u16x32`, `u32x8`, `u32x16`, `u64x4`, `u64x8` and the
   float types built on them
 
+* [#464](https://github.com/Lokathor/wide/pull/464): Speed up `to_bitmask` on
+  x86 for `u16x32`, `i16x32` and for types with four or eight 64-bit lanes
+
 * [#449](https://github.com/Lokathor/wide/pull/449): Speed up `reduce_max` and
   `reduce_min` on `simd128` for 16-bit and 32-bit integer vectors
 
