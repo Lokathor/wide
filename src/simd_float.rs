@@ -9,7 +9,7 @@ use bytemuck::{Zeroable, must_cast as cast};
 
 use crate::{
     Select, f32x4, f32x8, f32x16, f64x2, f64x4, f64x8, i32x4, i32x8, i32x16, i64x2, i64x4, i64x8,
-    u32x4, u32x8, u32x16, u64x2, u64x4, u64x8,
+    u32x4, u32x8, u32x16, u64x2, u64x4, u64x8, utils::cold_path,
 };
 
 macro_rules! impl_simd_float {
@@ -1579,6 +1579,7 @@ macro_rules! impl_simd_float {
         // is below either float type's precision, and avoiding x*x prevents overflow.
         let large_mask = magnitude.simd_gt(Self::splat(1e19 as $T));
         let result = if large_mask.any() {
+          cold_path();
           large_mask.select(magnitude.ln() + Self::LN_2, moderate)
         } else {
           moderate
@@ -1603,6 +1604,7 @@ macro_rules! impl_simd_float {
         // is below either float type's precision, and avoiding t*t prevents overflow.
         let large_mask = self.simd_gt(Self::splat(1e19 as $T));
         let result = if large_mask.any() {
+          cold_path();
           large_mask.select(self.ln() + Self::LN_2, moderate)
         } else {
           moderate

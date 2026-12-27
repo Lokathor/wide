@@ -934,6 +934,33 @@ impl u8x16 {
     }
 
     #[inline]
+    pub(crate) fn count_ones_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx512bitalg", target_feature="avx512vl"))] {
+            Self(_mm_popcnt_epi8(self.0))
+          } else if #[cfg(target_feature="ssse3")] {
+            // Look up the counts of the low and high 4 bits of each element
+            const COUNTS: u8x16 = u8x16::from_array([0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4]);
+            COUNTS.shuffle(self & 0xF) + COUNTS.shuffle(self >> 4)
+          } else if #[cfg(target_feature="sse2")] {
+            // Add up the bits in pairs, then in groups of 4 and 8
+            let pairs = self - ((self >> 1) & 0x55_u8);
+            let nibbles = (pairs & 0x33_u8) + ((pairs >> 2) & 0x33_u8);
+            // The bits that a 16-bit shift moves in from the neighbouring element
+            // are masked out at the end
+            let high_nibbles: Self = cast(cast::<u8x16, u16x8>(nibbles) >> 4);
+            (nibbles + high_nibbles) & 0xF_u8
+          } else if #[cfg(target_feature="simd128")] {
+            Self(u8x16_popcnt(self.0))
+          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
+            Self(vcntq_u8(self.0))
+          } else {
+            Self::from_array(self.to_array().map(|x| x.count_ones() as u8))
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
@@ -1397,6 +1424,30 @@ impl u8x16 {
     }
 
     #[inline]
+    pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
+            let [low, high] = cast::<u16x16, [u16x8; 2]>(self.widening_mul(rhs));
+
+            Self(vqmovn_high_u16(vqmovn_u16(low.0), high.0))
+          } else if #[cfg(all(target_feature="avx2", not(target_feature="avx512bw")))] {
+            let [low, high] = cast::<u16x16, [u16x8; 2]>(self.widening_mul(rhs));
+            let max = u16x8::splat(0xff);
+
+            Self(_mm_packus_epi16(low.min(max).0, high.min(max).0))
+          } else if #[cfg(target_feature="simd128")] {
+            let [low, high] = cast::<u16x16, [u16x8; 2]>(self.widening_mul(rhs));
+            let max = u16x8::splat(0xff);
+
+            Self(u8x16_narrow_i16x8(low.min(max).0, high.min(max).0))
+          } else {
+            let (low, high) = self.mul_keep_low_high(rhs);
+            low | high.simd_ne(Self::ZERO)
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let overflow = high.simd_ne(Self::ZERO);
@@ -1443,7 +1494,12 @@ impl u8x16 {
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (Self, Self) {
         pick! {
-          if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
+          if #[cfg(all(target_feature="avx2", not(target_feature="avx512bw")))] {
+            Self::split_low_high(self.widening_mul(rhs))
+          } else if #[cfg(all(target_feature="sse2", not(target_feature="avx2")))] {
+            let [even, odd] = self.mul_even_odd(rhs);
+            Self::join_even_odd(even, odd)
+          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
             let low_wide_mul = vreinterpretq_u8_u16(
               vmull_u8(vget_low_u8(self.0), vget_low_u8(rhs.0)),
             );
@@ -1454,6 +1510,13 @@ impl u8x16 {
             (
               Self(low_high.0),
               Self(low_high.1),
+            )
+          } else if #[cfg(target_feature="simd128")] {
+            let [low, high] = cast::<u16x16, [u16x8; 2]>(self.widening_mul(rhs));
+
+            (
+              Self(u8x16_shuffle::<0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30>(low.0, high.0)),
+              Self(u8x16_shuffle::<1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31>(low.0, high.0)),
             )
           } else {
             // TODO(perf): This implementation looks quite bad. Is there a better
@@ -1526,7 +1589,9 @@ impl u8x16 {
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
+          if #[cfg(any(target_feature="sse2", target_feature="simd128"))] {
+            self.mul_keep_low_high(rhs).1
+          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
             let low_wide_mul = vreinterpretq_u8_u16(
               vmull_u8(vget_low_u8(self.0), vget_low_u8(rhs.0)),
             );
@@ -1639,6 +1704,30 @@ impl u8x16 {
     #[inline]
     pub(crate) fn pairwise_add(self, rhs: Self) -> Self {
         Self(vpaddq_u8(self.0, rhs.0))
+    }
+}
+}
+
+impl_unsigned_mul_even_odd!(
+    u8x16,
+    u16x8,
+    cfg(all(target_feature = "sse2", not(target_feature = "avx2")))
+);
+
+#[cfg(all(target_feature = "avx2", not(target_feature = "avx512bw")))]
+safe_target_feature! {
+impl u8x16 {
+    /// Splits 16-bit lanes into their low and high bytes.
+    #[inline]
+    pub(crate) fn split_low_high(lanes: u16x16) -> (Self, Self) {
+        // Moves the low bytes of each 128-bit half in front of its high bytes
+        const INDICES: u8x32 = u8x32::from_array([
+            0, 2, 4, 6, 8, 10, 12, 14, 1, 3, 5, 7, 9, 11, 13, 15,
+            0, 2, 4, 6, 8, 10, 12, 14, 1, 3, 5, 7, 9, 11, 13, 15,
+        ]);
+        let [a, b]: [u64x2; 2] = cast(_mm256_shuffle_epi8(lanes.0, INDICES.0));
+
+        (cast(a.interleave_low(b)), cast(a.interleave_high(b)))
     }
 }
 }

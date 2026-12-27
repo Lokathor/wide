@@ -563,6 +563,24 @@ impl u16x32 {
     }
 
     #[inline]
+    pub(crate) fn count_ones_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx512bitalg", target_feature="avx512bw"))] {
+            Self(_mm512_popcnt_epi16(self.0))
+          } else if #[cfg(target_feature="avx512bw")] {
+            // Add the counts of both bytes of each element
+            let bytes = cast::<u16x32, u8x64>(self).count_ones();
+            Self(_mm512_maddubs_epi16(bytes.0, _mm512_set1_epi8(1)))
+          } else {
+            Self(Inner {
+              lo: self.0.lo.count_ones(),
+              hi: self.0.hi.count_ones(),
+            })
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512bw")] {
@@ -772,6 +790,21 @@ impl u16x32 {
     }
 
     #[inline]
+    pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
+        pick! {
+          if #[cfg(target_feature="avx512bw")] {
+            let (low, high) = self.mul_keep_low_high(rhs);
+            low | high.simd_ne(Self::ZERO)
+          } else {
+            let [self_a, self_b] = cast::<u16x32, [u16x16; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<u16x32, [u16x16; 2]>(rhs);
+
+            cast([self_a.saturating_mul(rhs_a), self_b.saturating_mul(rhs_b)])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let overflow = high.simd_ne(Self::ZERO);
@@ -780,29 +813,35 @@ impl u16x32 {
 
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (Self, Self) {
-        // x86 has no `_mm512_mul_epu16` intrinsic so there is no `avx512`
-        // optimization.
+        pick! {
+          if #[cfg(target_feature="avx512bw")] {
+            (self * rhs, self.mul_keep_high(rhs))
+          } else {
+            let [self_a, self_b] = cast::<u16x32, [u16x16; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<u16x32, [u16x16; 2]>(rhs);
 
-        let [self_a, self_b] = cast::<u16x32, [u16x16; 2]>(self);
-        let [rhs_a, rhs_b] = cast::<u16x32, [u16x16; 2]>(rhs);
-
-        let result_a = self_a.mul_keep_low_high(rhs_a);
-        let result_b = self_b.mul_keep_low_high(rhs_b);
-        (
-            cast([result_a.0, result_b.0]),
-            cast([result_a.1, result_b.1]),
-        )
+            let result_a = self_a.mul_keep_low_high(rhs_a);
+            let result_b = self_b.mul_keep_low_high(rhs_b);
+            (
+              cast([result_a.0, result_b.0]),
+              cast([result_a.1, result_b.1]),
+            )
+          }
+        }
     }
 
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
-        // x86 has no `_mm512_mul_epu16` intrinsic so there is no `avx512`
-        // optimization.
+        pick! {
+          if #[cfg(target_feature="avx512bw")] {
+            Self(_mm512_mulhi_epu16(self.0, rhs.0))
+          } else {
+            let [self_a, self_b] = cast::<u16x32, [u16x16; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<u16x32, [u16x16; 2]>(rhs);
 
-        let [self_a, self_b] = cast::<u16x32, [u16x16; 2]>(self);
-        let [rhs_a, rhs_b] = cast::<u16x32, [u16x16; 2]>(rhs);
-
-        cast([self_a.mul_keep_high(rhs_a), self_b.mul_keep_high(rhs_b)])
+            cast([self_a.mul_keep_high(rhs_a), self_b.mul_keep_high(rhs_b)])
+          }
+        }
     }
 }
 }

@@ -592,6 +592,24 @@ impl u32x8 {
     }
 
     #[inline]
+    pub(crate) fn count_ones_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx512vpopcntdq", target_feature="avx512vl"))] {
+            Self(_mm256_popcnt_epi32(self.0))
+          } else if #[cfg(target_feature="avx2")] {
+            // Add the counts of both halves of each element
+            let halves = cast::<u32x8, u16x16>(self).count_ones();
+            halves.cast_signed().dot(i16x16::ONE).cast_unsigned()
+          } else {
+            Self(Inner {
+              lo: self.0.lo.count_ones(),
+              hi: self.0.hi.count_ones(),
+            })
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx2")] {
@@ -822,6 +840,17 @@ impl u32x8 {
             );
             let even_then_odd = cast::<[__m256i; 2], __m512i>([even_wide_mul, odd_wide_mul]);
             u64x8(_mm512_permutexvar_epi64(SHUFFLE_INDICES, even_then_odd))
+          } else if #[cfg(target_feature="avx2")] {
+            // Move the low half of the lanes to the even ones and the high half to
+            // the odd ones, so that the products are in order.
+            const INDICES: __m256i = i32x8::from_array([0, 4, 1, 5, 2, 6, 3, 7]).0;
+            let a = _mm256_permutevar8x32_epi32(self.0, INDICES);
+            let b = _mm256_permutevar8x32_epi32(rhs.0, INDICES);
+
+            cast([
+              _mm256_mul_epu32(a, b),
+              _mm256_mul_epu32(_mm256_srli_epi64::<32>(a), _mm256_srli_epi64::<32>(b)),
+            ])
           } else {
             let [self_a, self_b] = cast::<u32x8, [u32x4; 2]>(self);
             let [rhs_a, rhs_b] = cast::<u32x8, [u32x4; 2]>(rhs);
@@ -864,14 +893,7 @@ impl u32x8 {
     pub(crate) fn mul_keep_high_backend(self, rhs: u32x8) -> u32x8 {
         pick! {
           if #[cfg(target_feature="avx2")] {
-            let a : [u32;8]= cast(self);
-            let b : [u32;8]= cast(rhs);
-
-            // let the compiler shuffle the values around, it does the right thing
-            let r1 : [u32;8] = cast(_mm256_mul_epu32(cast([a[0], 0, a[1], 0, a[2], 0, a[3], 0]), cast([b[0], 0, b[1], 0, b[2], 0, b[3], 0])));
-            let r2 : [u32;8] = cast(_mm256_mul_epu32(cast([a[4], 0, a[5], 0, a[6], 0, a[7], 0]), cast([b[4], 0, b[5], 0, b[6], 0, b[7], 0])));
-
-            cast([r1[1], r1[3], r1[5], r1[7], r2[1], r2[3], r2[5], r2[7]])
+            self.mul_keep_low_high(rhs).1
           } else {
             Self(Inner {
               lo: self.0.lo.mul_keep_high(rhs.0.lo),

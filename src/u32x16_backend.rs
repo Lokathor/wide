@@ -581,6 +581,24 @@ impl u32x16 {
     }
 
     #[inline]
+    pub(crate) fn count_ones_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx512vpopcntdq", target_feature="avx512f"))] {
+            Self(_mm512_popcnt_epi32(self.0))
+          } else if #[cfg(target_feature="avx512f")] {
+            // Add the counts of both halves of each element
+            let halves = cast::<u32x16, u16x32>(self).count_ones();
+            halves.cast_signed().dot(i16x32::ONE).cast_unsigned()
+          } else {
+            Self(Inner {
+              lo: self.0.lo.count_ones(),
+              hi: self.0.hi.count_ones(),
+            })
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx512f")] {
@@ -829,28 +847,8 @@ impl u32x16 {
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(target_feature="avx512dq")] {
-            let alo = _mm512_extracti32x8_epi32::<0>(self.0);
-            let ahi = _mm512_extracti32x8_epi32::<1>(self.0);
-            let blo = _mm512_extracti32x8_epi32::<0>(rhs.0);
-            let bhi = _mm512_extracti32x8_epi32::<1>(rhs.0);
-
-            let lo_res: __m256i = {
-              let a8 = u32x8(alo);
-              let b8 = u32x8(blo);
-              a8.mul_keep_high(b8).0
-            };
-            let hi_res: __m256i = {
-              let a8 = u32x8(ahi);
-              let b8 = u32x8(bhi);
-              a8.mul_keep_high(b8).0
-            };
-
-            let zero = _mm512_setzero_si512();
-            let with_lo = _mm512_inserti32x8::<0>(zero, lo_res);
-            let combined = _mm512_inserti32x8::<1>(with_lo, hi_res);
-
-            Self(combined)
+          if #[cfg(all(target_feature="avx512f", target_feature="avx512dq"))] {
+            self.mul_keep_low_high(rhs).1
           } else {
             let [self_lo, self_hi] = cast::<u32x16, [u32x8; 2]>(self);
             let [rhs_lo, rhs_hi] = cast::<u32x16, [u32x8; 2]>(rhs);

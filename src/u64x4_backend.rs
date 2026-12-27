@@ -575,6 +575,24 @@ impl u64x4 {
     }
 
     #[inline]
+    pub(crate) fn count_ones_backend(self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="avx512vpopcntdq", target_feature="avx512vl"))] {
+            Self(_mm256_popcnt_epi64(self.0))
+          } else if #[cfg(target_feature="avx2")] {
+            // Add the counts of all bytes of each element
+            let bytes = cast::<u64x4, u8x32>(self).count_ones();
+            Self(_mm256_sad_epu8(bytes.0, _mm256_setzero_si256()))
+          } else {
+            Self(Inner {
+              lo: self.0.lo.count_ones(),
+              hi: self.0.hi.count_ones(),
+            })
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn bitselect_backend(self, if_one: Self, if_zero: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx2")] {
