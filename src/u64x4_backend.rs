@@ -896,8 +896,8 @@ impl u64x4 {
 safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl u64x4 {
-    // Use the low two bits of each index so shuffle_consts_2 can pass its
-    // concatenated indices through unchanged on stable Rust.
+    // Wrap indices modulo four so shuffle_consts_2 can pass its concatenated
+    // indices through unchanged on stable Rust.
     #[inline]
     pub(crate) fn shuffle_consts_backend<
         const I0: usize,
@@ -946,8 +946,8 @@ impl u64x4 {
                 Self(result)
               } else {
                 Self(Inner {
-                  lo: Self::shuffle_pair::<I0, I1>(self, self),
-                  hi: Self::shuffle_pair::<I2, I3>(self, self),
+                  lo: u64x2::shuffle_consts_2::<I0, I1>(self.0.lo, self.0.hi),
+                  hi: u64x2::shuffle_consts_2::<I2, I3>(self.0.lo, self.0.hi),
                 })
               }
             }
@@ -1024,31 +1024,12 @@ impl u64x4 {
             }
             Self(result)
           } else {
+            let inputs = [a.0.lo, a.0.hi, b.0.lo, b.0.hi];
             Self(Inner {
-              lo: Self::shuffle_pair::<I0, I1>(a, b),
-              hi: Self::shuffle_pair::<I2, I3>(a, b),
+              lo: u64x2::shuffle_consts_4::<I0, I1>(inputs),
+              hi: u64x2::shuffle_consts_4::<I2, I3>(inputs),
             })
           }
-        }
-    }
-
-    #[cfg(not(target_feature = "avx2"))]
-    #[inline]
-    fn shuffle_pair<const I0: usize, const I1: usize>(a: Self, b: Self) -> u64x2 {
-        let sources = [a.0.lo, a.0.hi, b.0.lo, b.0.hi];
-        let first = sources[const { I0 / 2 }];
-        let second = sources[const { I1 / 2 }];
-
-        // Give the u64x2 helpers literal lane indices, including on simd128.
-        match const { (I0 / 2 == I1 / 2, I0 % 2, I1 % 2) } {
-            (true, 0, 0) => first.shuffle_consts_backend::<0, 0>(),
-            (true, 0, 1) => first,
-            (true, 1, 0) => first.shuffle_consts_backend::<1, 0>(),
-            (true, _, _) => first.shuffle_consts_backend::<1, 1>(),
-            (false, 0, 0) => u64x2::shuffle_consts_2::<0, 2>(first, second),
-            (false, 0, 1) => u64x2::shuffle_consts_2::<0, 3>(first, second),
-            (false, 1, 0) => u64x2::shuffle_consts_2::<1, 2>(first, second),
-            (false, _, _) => u64x2::shuffle_consts_2::<1, 3>(first, second),
         }
     }
 
