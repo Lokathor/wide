@@ -501,6 +501,25 @@ impl i8x16 {
     }
 
     #[inline]
+    pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
+        pick! {
+          if #[cfg(target_feature="ssse3")] {
+            const INDICES: u8x16 = u8x16::from_array([0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15]);
+
+            // Packing puts the even lanes before the odd ones
+            Self::from_i16x16_saturate(cast(self.mul_even_odd(rhs))).shuffle(INDICES)
+          } else if #[cfg(target_feature="sse2")] {
+            let [even, odd] = self.mul_even_odd(rhs);
+            let products = [even.interleave_low(odd), even.interleave_high(odd)];
+
+            Self::from_i16x16_saturate(cast(products))
+          } else {
+            Self::from_i16x16_saturate(self.widening_mul(rhs))
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let low = cast::<u8x16, i8x16>(low);
@@ -883,3 +902,5 @@ impl i8x16 {
     }
 }
 }
+
+impl_signed_mul_even_odd!(i8x16, i16x8, cfg(target_feature = "sse2"));

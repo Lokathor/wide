@@ -1079,3 +1079,27 @@ macro_rules! transpose_squares {
         core::array::from_fn(|lane| [$(squares[$y][lane]),*])
     }};
 }
+
+/// Implements `mul_even_odd` for a signed 8-bit type on x86, which has no 8-bit
+/// multiplication. It returns the 16-bit products of the even and of the odd
+/// lanes, which is faster than widening each half of the inputs.
+macro_rules! impl_signed_mul_even_odd {
+    ($Simd:ident, $WideLanes:ident, $cfg:meta) => {
+        #[$cfg]
+        impl $Simd {
+            #[inline]
+            fn mul_even_odd(self, rhs: Self) -> [$WideLanes; 2] {
+                let a: $WideLanes = cast(self);
+                let b: $WideLanes = cast(rhs);
+                let high_bytes = $WideLanes::splat(!0xff);
+                // With both inputs in the high bytes, the product is in the high
+                // half. The odd lanes are already there, and clearing the even
+                // ones is faster than shifting them out.
+                [
+                    (a << 8_u32).mul_keep_high(b << 8_u32),
+                    (a & high_bytes).mul_keep_high(b & high_bytes),
+                ]
+            }
+        }
+    };
+}

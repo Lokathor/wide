@@ -193,6 +193,24 @@ impl i8x32 {
     }
 
     #[inline]
+    pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
+        pick! {
+          if #[cfg(target_feature="avx2")] {
+            const INDICES: i8x32 = cast([[0i8, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15]; 2]);
+
+            // Packing puts the even lanes before the odd ones in each 128-bit half
+            let [even, odd] = self.mul_even_odd(rhs);
+            Self(_mm256_packs_epi16(even.0, odd.0)).swizzle_half(INDICES)
+          } else {
+            let [self_a, self_b] = cast::<i8x32, [i8x16; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i8x32, [i8x16; 2]>(rhs);
+
+            cast([self_a.saturating_mul(rhs_a), self_b.saturating_mul(rhs_b)])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let low = cast::<u8x32, i8x32>(low);
@@ -374,3 +392,5 @@ impl i8x32 {
     }
 }
 }
+
+impl_signed_mul_even_odd!(i8x32, i16x16, cfg(target_feature = "avx2"));
