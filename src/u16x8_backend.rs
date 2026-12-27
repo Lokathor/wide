@@ -1156,6 +1156,25 @@ impl u16x8 {
     }
 
     #[inline]
+    pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
+        pick! {
+          if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
+            let [low, high] = cast::<u32x8, [u32x4; 2]>(self.widening_mul(rhs));
+
+            Self(vqmovn_high_u32(vqmovn_u32(low.0), high.0))
+          } else if #[cfg(target_feature="simd128")] {
+            let [low, high] = cast::<u32x8, [u32x4; 2]>(self.widening_mul(rhs));
+            let max = u32x4::splat(0xffff);
+
+            Self(u16x8_narrow_i32x4(low.min(max).0, high.min(max).0))
+          } else {
+            let (low, high) = self.mul_keep_low_high(rhs);
+            low | high.simd_ne(Self::ZERO)
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let overflow = high.simd_ne(Self::ZERO);
@@ -1207,7 +1226,9 @@ impl u16x8 {
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (Self, Self) {
         pick! {
-          if #[cfg(target_feature="simd128")] {
+          if #[cfg(target_feature="sse2")] {
+            (self * rhs, self.mul_keep_high(rhs))
+          } else if #[cfg(target_feature="simd128")] {
             let low_wide_mul = u32x4_extmul_low_u16x8(self.0, rhs.0);
             let high_wide_mul = u32x4_extmul_high_u16x8(self.0, rhs.0);
             (

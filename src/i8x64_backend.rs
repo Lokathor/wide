@@ -192,6 +192,24 @@ impl i8x64 {
     }
 
     #[inline]
+    pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
+        pick! {
+          if #[cfg(target_feature="avx512bw")] {
+            const INDICES: i8x64 = cast([[0i8, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15]; 4]);
+
+            // Packing puts the even lanes before the odd ones in each 128-bit part
+            let [even, odd] = self.mul_even_odd(rhs);
+            Self(_mm512_shuffle_epi8(_mm512_packs_epi16(even.0, odd.0), INDICES.0))
+          } else {
+            let [self_a, self_b] = cast::<i8x64, [i8x32; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i8x64, [i8x32; 2]>(rhs);
+
+            cast([self_a.saturating_mul(rhs_a), self_b.saturating_mul(rhs_b)])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn overflowing_mul_backend(self, rhs: Self) -> (Self, Self) {
         let (low, high) = self.mul_keep_low_high(rhs);
         let low = cast::<u8x64, i8x64>(low);
@@ -202,29 +220,38 @@ impl i8x64 {
 
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (u8x64, i8x64) {
-        // There is no `_mm512_mullo_epi8`/`_mm512_mulhi_epi8` intrinsic, so there
-        // is no `avx512bw` optimization.
+        pick! {
+          if #[cfg(target_feature="avx512bw")] {
+            let [even, odd] = self.mul_even_odd(rhs);
+            let (low, high) = u8x64::join_even_odd(cast(even), cast(odd));
 
-        let [self_a, self_b] = cast::<i8x64, [i8x32; 2]>(self);
-        let [rhs_a, rhs_b] = cast::<i8x64, [i8x32; 2]>(rhs);
+            (low, cast(high))
+          } else {
+            let [self_a, self_b] = cast::<i8x64, [i8x32; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i8x64, [i8x32; 2]>(rhs);
 
-        let result_a = self_a.mul_keep_low_high(rhs_a);
-        let result_b = self_b.mul_keep_low_high(rhs_b);
-        (
-            cast([result_a.0, result_b.0]),
-            cast([result_a.1, result_b.1]),
-        )
+            let result_a = self_a.mul_keep_low_high(rhs_a);
+            let result_b = self_b.mul_keep_low_high(rhs_b);
+            (
+              cast([result_a.0, result_b.0]),
+              cast([result_a.1, result_b.1]),
+            )
+          }
+        }
     }
 
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
-        // There is no `_mm512_mulhi_epi8` intrinsic, so there is no `avx512bw`
-        // optimization.
+        pick! {
+          if #[cfg(target_feature="avx512bw")] {
+            self.mul_keep_low_high(rhs).1
+          } else {
+            let [self_a, self_b] = cast::<i8x64, [i8x32; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i8x64, [i8x32; 2]>(rhs);
 
-        let [self_a, self_b] = cast::<i8x64, [i8x32; 2]>(self);
-        let [rhs_a, rhs_b] = cast::<i8x64, [i8x32; 2]>(rhs);
-
-        cast([self_a.mul_keep_high(rhs_a), self_b.mul_keep_high(rhs_b)])
+            cast([self_a.mul_keep_high(rhs_a), self_b.mul_keep_high(rhs_b)])
+          }
+        }
     }
 }
 }
@@ -327,3 +354,5 @@ impl i8x64 {
     }
 }
 }
+
+impl_signed_mul_even_odd!(i8x64, i16x32, cfg(target_feature = "avx512bw"));

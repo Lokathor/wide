@@ -253,17 +253,15 @@ impl i32x8 {
             let even_then_odd = cast::<[__m256i; 2], __m512i>([even_wide_mul, odd_wide_mul]);
             i64x8(_mm512_permutexvar_epi64(shuffle_indices, even_then_odd))
           } else if #[cfg(target_feature="avx2")] {
-            let even_wide_mul = _mm256_mul_epi32(self.0, rhs.0);
-            let odd_wide_mul = _mm256_mul_epi32(
-              _mm256_shuffle_epi32::<0b_00_11_00_01>(self.0),
-              _mm256_shuffle_epi32::<0b_00_11_00_01>(rhs.0),
-            );
-            let m0145 = _mm256_unpacklo_epi64(even_wide_mul, odd_wide_mul);
-            let m2367 = _mm256_unpackhi_epi64(even_wide_mul, odd_wide_mul);
+            // Move the low half of the lanes to the even ones and the high half to
+            // the odd ones, so that the products are in order.
+            const INDICES: __m256i = i32x8::from_array([0, 4, 1, 5, 2, 6, 3, 7]).0;
+            let a = _mm256_permutevar8x32_epi32(self.0, INDICES);
+            let b = _mm256_permutevar8x32_epi32(rhs.0, INDICES);
 
             cast([
-              _mm256_permute2x128_si256::<0b_0010_0000>(m0145, m2367),
-              _mm256_permute2x128_si256::<0b_0011_0001>(m0145, m2367),
+              _mm256_mul_epi32(a, b),
+              _mm256_mul_epi32(_mm256_srli_epi64::<32>(a), _mm256_srli_epi64::<32>(b)),
             ])
           } else {
             let [self_a, self_b] = cast::<i32x8, [i32x4; 2]>(self);

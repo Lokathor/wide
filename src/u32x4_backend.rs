@@ -1099,15 +1099,7 @@ impl u32x4 {
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(target_feature="avx2")] {
-            let a = _mm256_cvtepu32_epi64(self.0);
-            let b = _mm256_cvtepu32_epi64(rhs.0);
-            let r = _mm256_mul_epu32(a, b);
-
-            // the compiler does a good job shuffling the lanes around
-            let b : [u32;8] = cast(r);
-            cast([b[1],b[3],b[5],b[7]])
-          } else if #[cfg(target_feature="sse2")] {
+          if #[cfg(target_feature="sse2")] {
             let evenp = _mm_mul_epu32(self.0, rhs.0);
 
             let oddp = _mm_mul_epu32(

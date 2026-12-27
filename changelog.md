@@ -64,6 +64,11 @@
   `max`, `clamp`, `saturating_add` and `saturating_sub`, on `simd128` for
   `u64x*`
 
+* [#450](https://github.com/Lokathor/wide/pull/450): Speed up `saturating_mul`
+  for 8-bit and 16-bit integer vectors on x86, `aarch64` NEON and `simd128`,
+  other 8-bit, 16-bit and 32-bit multiplications on x86, and other 8-bit ones
+  on `simd128`
+
 * [#422](https://github.com/Lokathor/wide/pull/422): Speed up `round` for
   `f32x*` and `f64x*` on `sse4.1`, `avx2`, `avx512f` and `simd128`, and for
   `f64x*` on targets without a SIMD path
