@@ -842,6 +842,14 @@ macro_rules! impl_simd_integer {
                 self.count_ones_backend()
             }
 
+            /// Returns the number of zeros in the binary representation of each
+            /// element of `self`.
+            #[inline]
+            #[must_use]
+            pub fn count_zeros(self) -> $UnsignedSimd {
+                (!self).count_ones()
+            }
+
             /// Bitwise selection.
             ///
             /// For each bit of `self`:
