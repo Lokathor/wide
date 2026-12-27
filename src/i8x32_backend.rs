@@ -196,11 +196,16 @@ impl i8x32 {
     pub(crate) fn saturating_mul_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx2")] {
-            const INDICES: i8x32 = cast([[0i8, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15]; 2]);
+            // With both inputs in the high bytes, the product is in the high half.
+            // Packing puts the products back in order within each 128-bit half.
+            let zero = Self::ZERO.0;
+            let to_high_bytes = |x: Self| {
+              [i16x16(_mm256_unpacklo_epi8(zero, x.0)), i16x16(_mm256_unpackhi_epi8(zero, x.0))]
+            };
+            let [a_low, a_high] = to_high_bytes(self);
+            let [b_low, b_high] = to_high_bytes(rhs);
 
-            // Packing puts the even lanes before the odd ones in each 128-bit half
-            let [even, odd] = self.mul_even_odd(rhs);
-            Self(_mm256_packs_epi16(even.0, odd.0)).swizzle_half(INDICES)
+            Self(_mm256_packs_epi16(a_low.mul_keep_high(b_low).0, a_high.mul_keep_high(b_high).0))
           } else {
             let [self_a, self_b] = cast::<i8x32, [i8x16; 2]>(self);
             let [rhs_a, rhs_b] = cast::<i8x32, [i8x16; 2]>(rhs);
@@ -255,8 +260,20 @@ impl i8x32 {
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(target_feature="avx2")] {
+          if #[cfg(target_feature="avx512bw")] {
             self.mul_keep_low_high(rhs).1
+          } else if #[cfg(target_feature="avx2")] {
+            // With one input in the high bytes and the other one sign-extended,
+            // the high byte of the product is all that is left in the high half.
+            let zero = Self::ZERO.0;
+            let sign = rhs.is_negative().0;
+            let interleave = |a, b| {
+              [i16x16(_mm256_unpacklo_epi8(a, b)), i16x16(_mm256_unpackhi_epi8(a, b))]
+            };
+            let [a_low, a_high] = interleave(zero, self.0);
+            let [b_low, b_high] = interleave(rhs.0, sign);
+
+            Self(_mm256_packs_epi16(a_low.mul_keep_high(b_low).0, a_high.mul_keep_high(b_high).0))
           } else {
             let [self_a, self_b] = cast::<i8x32, [i8x16; 2]>(self);
             let [rhs_a, rhs_b] = cast::<i8x32, [i8x16; 2]>(rhs);
