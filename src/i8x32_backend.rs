@@ -232,29 +232,38 @@ impl i8x32 {
 
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (u8x32, i8x32) {
-        // x86 has no `_mm256_mul_epi8` intrinsic so there is no `avx2`
-        // optimization.
+        pick! {
+          if #[cfg(target_feature="avx2")] {
+            let [even, odd] = self.mul_even_odd(rhs);
+            let (low, high) = u8x32::join_even_odd(cast(even), cast(odd));
 
-        let [self_a, self_b] = cast::<i8x32, [i8x16; 2]>(self);
-        let [rhs_a, rhs_b] = cast::<i8x32, [i8x16; 2]>(rhs);
+            (low, cast(high))
+          } else {
+            let [self_a, self_b] = cast::<i8x32, [i8x16; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i8x32, [i8x16; 2]>(rhs);
 
-        let result_a = self_a.mul_keep_low_high(rhs_a);
-        let result_b = self_b.mul_keep_low_high(rhs_b);
-        (
-            cast([result_a.0, result_b.0]),
-            cast([result_a.1, result_b.1]),
-        )
+            let result_a = self_a.mul_keep_low_high(rhs_a);
+            let result_b = self_b.mul_keep_low_high(rhs_b);
+            (
+              cast([result_a.0, result_b.0]),
+              cast([result_a.1, result_b.1]),
+            )
+          }
+        }
     }
 
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
-        // x86 has no `_mm256_mul_epi8` intrinsic so there is no `avx2`
-        // optimization.
+        pick! {
+          if #[cfg(target_feature="avx2")] {
+            self.mul_keep_low_high(rhs).1
+          } else {
+            let [self_a, self_b] = cast::<i8x32, [i8x16; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i8x32, [i8x16; 2]>(rhs);
 
-        let [self_a, self_b] = cast::<i8x32, [i8x16; 2]>(self);
-        let [rhs_a, rhs_b] = cast::<i8x32, [i8x16; 2]>(rhs);
-
-        cast([self_a.mul_keep_high(rhs_a), self_b.mul_keep_high(rhs_b)])
+            cast([self_a.mul_keep_high(rhs_a), self_b.mul_keep_high(rhs_b)])
+          }
+        }
     }
 }
 }

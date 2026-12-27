@@ -1103,3 +1103,34 @@ macro_rules! impl_signed_mul_even_odd {
         }
     };
 }
+
+/// Implements `mul_even_odd` for an unsigned 8-bit type, like
+/// `impl_signed_mul_even_odd!`, and `join_even_odd`, which splits such products
+/// of either signedness into their low and high bytes, in the order of the
+/// original lanes.
+macro_rules! impl_unsigned_mul_even_odd {
+    ($Simd:ident, $WideLanes:ident, $cfg:meta) => {
+        #[$cfg]
+        impl $Simd {
+            #[inline]
+            fn mul_even_odd(self, rhs: Self) -> [$WideLanes; 2] {
+                let a: $WideLanes = cast(self);
+                let b: $WideLanes = cast(rhs);
+                let low_bytes = $WideLanes::splat(0xff);
+                [
+                    (a & low_bytes) * (b & low_bytes),
+                    (a >> 8_u32) * (b >> 8_u32),
+                ]
+            }
+
+            #[inline]
+            pub(crate) fn join_even_odd(even: $WideLanes, odd: $WideLanes) -> (Self, Self) {
+                let low_bytes = $WideLanes::splat(0xff);
+                (
+                    cast(low_bytes.bitselect(even, odd << 8_u32)),
+                    cast(low_bytes.bitselect(even >> 8_u32, odd)),
+                )
+            }
+        }
+    };
+}

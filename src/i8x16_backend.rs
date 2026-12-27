@@ -531,7 +531,11 @@ impl i8x16 {
     #[inline]
     pub(crate) fn widening_mul_backend(self, rhs: Self) -> i16x16 {
         pick! {
-          if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
+          if #[cfg(all(target_feature="sse2", not(target_feature="avx2")))] {
+            let [even, odd] = self.mul_even_odd(rhs);
+
+            cast([even.interleave_low(odd), even.interleave_high(odd)])
+          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
             let low_wide_mul = vmull_s8(vget_low_s8(self.0), vget_low_s8(rhs.0));
             let high_wide_mul = vmull_s8(vget_high_s8(self.0), vget_high_s8(rhs.0));
 
@@ -568,7 +572,16 @@ impl i8x16 {
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (u8x16, i8x16) {
         pick! {
-          if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
+          if #[cfg(all(target_feature="avx2", not(target_feature="avx512bw")))] {
+            let (low, high) = u8x16::split_low_high(cast(self.widening_mul(rhs)));
+
+            (low, cast(high))
+          } else if #[cfg(all(target_feature="sse2", not(target_feature="avx2")))] {
+            let [even, odd] = self.mul_even_odd(rhs);
+            let (low, high) = u8x16::join_even_odd(cast(even), cast(odd));
+
+            (low, cast(high))
+          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
             let low_wide_mul = vreinterpretq_s8_s16(
               vmull_s8(vget_low_s8(self.0), vget_low_s8(rhs.0)),
             );
@@ -652,7 +665,9 @@ impl i8x16 {
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
+          if #[cfg(target_feature="sse2")] {
+            self.mul_keep_low_high(rhs).1
+          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
             let low_wide_mul = vreinterpretq_s8_s16(
               vmull_s8(vget_low_s8(self.0), vget_low_s8(rhs.0)),
             );

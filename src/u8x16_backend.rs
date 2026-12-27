@@ -1443,7 +1443,12 @@ impl u8x16 {
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (Self, Self) {
         pick! {
-          if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
+          if #[cfg(all(target_feature="avx2", not(target_feature="avx512bw")))] {
+            Self::split_low_high(self.widening_mul(rhs))
+          } else if #[cfg(all(target_feature="sse2", not(target_feature="avx2")))] {
+            let [even, odd] = self.mul_even_odd(rhs);
+            Self::join_even_odd(even, odd)
+          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
             let low_wide_mul = vreinterpretq_u8_u16(
               vmull_u8(vget_low_u8(self.0), vget_low_u8(rhs.0)),
             );
@@ -1526,7 +1531,9 @@ impl u8x16 {
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
+          if #[cfg(target_feature="sse2")] {
+            self.mul_keep_low_high(rhs).1
+          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
             let low_wide_mul = vreinterpretq_u8_u16(
               vmull_u8(vget_low_u8(self.0), vget_low_u8(rhs.0)),
             );
@@ -1639,6 +1646,30 @@ impl u8x16 {
     #[inline]
     pub(crate) fn pairwise_add(self, rhs: Self) -> Self {
         Self(vpaddq_u8(self.0, rhs.0))
+    }
+}
+}
+
+impl_unsigned_mul_even_odd!(
+    u8x16,
+    u16x8,
+    cfg(all(target_feature = "sse2", not(target_feature = "avx2")))
+);
+
+#[cfg(all(target_feature = "avx2", not(target_feature = "avx512bw")))]
+safe_target_feature! {
+impl u8x16 {
+    /// Splits 16-bit lanes into their low and high bytes.
+    #[inline]
+    pub(crate) fn split_low_high(lanes: u16x16) -> (Self, Self) {
+        // Moves the low bytes of each 128-bit half in front of its high bytes
+        const INDICES: u8x32 = u8x32::from_array([
+            0, 2, 4, 6, 8, 10, 12, 14, 1, 3, 5, 7, 9, 11, 13, 15,
+            0, 2, 4, 6, 8, 10, 12, 14, 1, 3, 5, 7, 9, 11, 13, 15,
+        ]);
+        let [a, b]: [u64x2; 2] = cast(_mm256_shuffle_epi8(lanes.0, INDICES.0));
+
+        (cast(a.interleave_low(b)), cast(a.interleave_high(b)))
     }
 }
 }
