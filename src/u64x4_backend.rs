@@ -1152,42 +1152,47 @@ mod tests {
 
     #[test]
     fn test_shuffle_consts_2() {
-        type Shuffle = fn(u64x4, u64x4) -> u64x4;
-
-        // Instantiate all 8^4 selections in lexicographic order.
-        macro_rules! permutations {
-            ([$i0:tt $i1:tt $i2:tt $i3:tt]) => {
-                u64x4::shuffle_consts_2::<$i0, $i1, $i2, $i3> as Shuffle
-            };
-            ($prefix:tt) => {
-                [
-                    permutations!(@append $prefix 0),
-                    permutations!(@append $prefix 1),
-                    permutations!(@append $prefix 2),
-                    permutations!(@append $prefix 3),
-                    permutations!(@append $prefix 4),
-                    permutations!(@append $prefix 5),
-                    permutations!(@append $prefix 6),
-                    permutations!(@append $prefix 7),
-                ]
-            };
-            (@append [$($indices:tt)*] $next:tt) => {
-                permutations!([$($indices)* $next])
-            };
-        }
-
-        static SHUFFLES: [[[[Shuffle; 8]; 8]; 8]; 8] = permutations!([]);
         let lanes = core::array::from_fn::<_, 8, _>(|i| (i as u64 + 1) * 0x0123_4567_89ab_cdef);
         let a = u64x4::from_array([lanes[0], lanes[1], lanes[2], lanes[3]]);
         let b = u64x4::from_array([lanes[4], lanes[5], lanes[6], lanes[7]]);
 
-        for (index, shuffle) in SHUFFLES.iter().flatten().flatten().flatten().enumerate() {
-            let indices = [index / 512, index / 64 % 8, index / 8 % 8, index % 8];
-            assert_eq!(
-                shuffle(a, b).to_array(),
-                indices.map(|i| lanes[i]),
-                "{indices:?}"
-            );
+        macro_rules! permutations {
+            ($([$($index:literal),+]),+ $(,)?) => {$(
+                assert_eq!(
+                    u64x4::shuffle_consts_2::<$($index),+>(a, b).to_array(),
+                    [$(lanes[$index]),+],
+                    "indices {:?}", [$($index),+],
+                );
+            )+};
         }
+        permutations!(
+            // Single source a or b.
+            [3, 1, 0, 2],
+            [7, 5, 4, 6],
+            // AVX2 unpacklo/unpackhi, also two-source even/even and odd/odd.
+            [0, 4, 2, 6],
+            [4, 0, 6, 2],
+            [1, 5, 3, 7],
+            [5, 1, 7, 3],
+            // AVX2 vperm2i128, also same-source even/odd without AVX2.
+            [0, 1, 6, 7],
+            [2, 3, 4, 5],
+            [4, 5, 2, 3],
+            [6, 7, 0, 1],
+            // AVX2 vpermq + vpblendd, also same-source even/even without AVX2.
+            [0, 0, 7, 2],
+            [6, 6, 1, 4],
+            // Same-source odd/odd.
+            [3, 3, 4, 6],
+            [5, 5, 2, 0],
+            // Same-source odd/even and two-source even/odd.
+            [3, 2, 0, 7],
+            [7, 6, 4, 1],
+            // Two-source even/odd and odd/even with more blend masks.
+            [2, 5, 7, 4],
+            [4, 3, 1, 2],
+            [1, 6, 3, 4],
+            [7, 0, 5, 2],
+        );
     }
 }

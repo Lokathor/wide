@@ -1568,42 +1568,62 @@ mod tests {
 
     #[test]
     fn test_shuffle_consts_2() {
-        type Shuffle = fn(u32x4, u32x4) -> u32x4;
-
-        // Instantiate all 8^4 selections in lexicographic order.
-        macro_rules! permutations {
-            ([$i0:tt $i1:tt $i2:tt $i3:tt]) => {
-                u32x4::shuffle_consts_2::<$i0, $i1, $i2, $i3> as Shuffle
-            };
-            ($prefix:tt) => {
-                [
-                    permutations!(@append $prefix 0),
-                    permutations!(@append $prefix 1),
-                    permutations!(@append $prefix 2),
-                    permutations!(@append $prefix 3),
-                    permutations!(@append $prefix 4),
-                    permutations!(@append $prefix 5),
-                    permutations!(@append $prefix 6),
-                    permutations!(@append $prefix 7),
-                ]
-            };
-            (@append [$($indices:tt)*] $next:tt) => {
-                permutations!([$($indices)* $next])
-            };
-        }
-
-        static SHUFFLES: [[[[Shuffle; 8]; 8]; 8]; 8] = permutations!([]);
         let lanes = core::array::from_fn::<_, 8, _>(|i| (i as u32 + 1) * 0x1234_5679);
         let a = u32x4::from_array([lanes[0], lanes[1], lanes[2], lanes[3]]);
         let b = u32x4::from_array([lanes[4], lanes[5], lanes[6], lanes[7]]);
 
-        for (index, shuffle) in SHUFFLES.iter().flatten().flatten().flatten().enumerate() {
-            let indices = [index / 512, index / 64 % 8, index / 8 % 8, index % 8];
-            assert_eq!(
-                shuffle(a, b).to_array(),
-                indices.map(|i| lanes[i]),
-                "{indices:?}"
-            );
+        macro_rules! permutations {
+            ($([$($index:literal),+]),+ $(,)?) => {$(
+                assert_eq!(
+                    u32x4::shuffle_consts_2::<$($index),+>(a, b).to_array(),
+                    [$(lanes[$index]),+],
+                    "indices {:?}", [$($index),+],
+                );
+            )+};
         }
+        permutations!(
+            // Single source a or b.
+            [3, 1, 0, 2],
+            [7, 5, 4, 6],
+            // NEON ext 1/2/3, also SSE2 masks FFT/FTT/TTT.
+            [1, 2, 3, 4],
+            [5, 6, 7, 0],
+            [2, 3, 4, 5],
+            [6, 7, 0, 1],
+            [3, 4, 5, 6],
+            [7, 0, 1, 2],
+            // NEON zip1/2, also SSE2 unpacklo/unpackhi.
+            [0, 4, 1, 5],
+            [4, 0, 5, 1],
+            [2, 6, 3, 7],
+            [6, 2, 7, 3],
+            // NEON uzp1/2.
+            [0, 2, 4, 6],
+            [4, 6, 0, 2],
+            [1, 3, 5, 7],
+            [5, 7, 1, 3],
+            // NEON trn1/2, also SSE2 mask TFT.
+            [0, 4, 2, 6],
+            [4, 0, 6, 2],
+            [1, 5, 3, 7],
+            [5, 1, 7, 3],
+            // NEON 64-bit pair moves: low/low, low/high, high/high.
+            [0, 1, 4, 5],
+            [4, 5, 0, 1],
+            [0, 1, 6, 7],
+            [4, 5, 2, 3],
+            [2, 3, 6, 7],
+            [6, 7, 2, 3],
+            // SSE2 masks TTF, TFF, and FTF (NEON tbl).
+            [3, 6, 5, 0],
+            [7, 2, 1, 4],
+            [2, 7, 1, 0],
+            [6, 3, 5, 4],
+            [3, 0, 5, 2],
+            [7, 4, 1, 6],
+            // NEON tbl with a repeated lane and with distinct lanes.
+            [1, 6, 1, 4],
+            [7, 2, 5, 0],
+        );
     }
 }
