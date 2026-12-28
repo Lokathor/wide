@@ -329,13 +329,19 @@ fn test_fast_dot() {
     macro_rules! test {
         ($Simd:ident, $N:literal, $Output:ident) => {
             let test = |a: [i8; $N], b: [i8; $N]| {
-                let product = |i: usize| i16::from(a[i]) * i16::from(b[i]);
-                let expected = $Output::from_array(std::array::from_fn(|i| {
-                    product(2 * i) + product(2 * i + 1)
-                }));
                 let actual = $Simd::from_array(a).fast_dot($Simd::from_array(b));
+                let expected = $Output::from_array(std::array::from_fn(|i| {
+                    let [a0, a1, b0, b1] = [a[2 * i], a[2 * i + 1], b[2 * i], b[2 * i + 1]];
 
-                assert_eq!(actual, expected, dbg!(a, b));
+                    if [a0, a1, b0, b1].contains(&i8::MIN) {
+                        // Unspecified, so accept any value.
+                        actual.to_array()[i]
+                    } else {
+                        i16::from(a0) * i16::from(b0) + i16::from(a1) * i16::from(b1)
+                    }
+                }));
+
+                assert_eq!(actual, expected, "a: {a:?}, b: {b:?}");
             };
 
             // The sums closest to overflowing.
@@ -346,17 +352,7 @@ fn test_fast_dot() {
             }
 
             for (a, b) in fuzz_iter::<([i8; $N], [i8; $N])>() {
-                test(a.map(|x| x.max(-127)), b.map(|x| x.max(-127)));
-            }
-
-            // `i8::MIN` must not affect the results of other pairs.
-            let mut min = [1; $N];
-            min[0] = i8::MIN;
-            for (a, b) in [(min, [-1; $N]), ([-1; $N], min), (min, min)] {
-                let actual = $Simd::from_array(a).fast_dot($Simd::from_array(b));
-                let expected = i16::from(a[1]) * i16::from(b[1]) * 2;
-
-                assert!(actual.to_array()[1..].iter().all(|&x| x == expected));
+                test(a, b);
             }
         };
     }
