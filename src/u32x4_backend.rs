@@ -1378,12 +1378,12 @@ impl u32x4 {
     /// this takes two halves from each input at once, and then reorders them.
     #[inline]
     pub(crate) fn join_even_odd(even: u64x2, odd: u64x2) -> (Self, Self) {
-        let low = _mm_shuffle_ps::<0b_10_00_10_00>(cast(even), cast(odd));
-        let high = _mm_shuffle_ps::<0b_11_01_11_01>(cast(even), cast(odd));
+        let low: Self = cast(_mm_shuffle_ps::<0b_10_00_10_00>(cast(even), cast(odd)));
+        let high: Self = cast(_mm_shuffle_ps::<0b_11_01_11_01>(cast(even), cast(odd)));
 
         (
-            Self(_mm_shuffle_epi32::<0b_11_01_10_00>(cast(low))),
-            Self(_mm_shuffle_epi32::<0b_11_01_10_00>(cast(high))),
+            low.shuffle_consts::<0, 2, 1, 3>(),
+            high.shuffle_consts::<0, 2, 1, 3>(),
         )
     }
 }

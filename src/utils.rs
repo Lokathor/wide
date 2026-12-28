@@ -1179,9 +1179,10 @@ macro_rules! impl_mul_even_odd_32 {
             #[inline]
             fn mul_even_odd(self, rhs: Self) -> [$WideLanes; 2] {
                 let odd_to_even = |x: Self| {
-                    // Intel CPUs with AVX-512 have more units for shuffles than
-                    // for shifts left over next to the multiplications. On older
-                    // ones it's the other way around.
+                    // Shuffles are faster on Intel CPUs since Ice Lake, because
+                    // the multiplications leave more units free for them than for
+                    // shifts. Shifts are faster on older ones. Most Intel CPUs with
+                    // AVX-512 are new enough for shuffles.
                     if cfg!(target_feature = "avx512f") {
                         $shuffle::<0b_00_11_00_01>(x.0)
                     } else {
