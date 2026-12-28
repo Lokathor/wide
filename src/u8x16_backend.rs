@@ -1475,6 +1475,11 @@ impl u8x16 {
               lo: u16x8(low_wide_mul),
               hi: u16x8(high_wide_mul),
             })
+          } else if #[cfg(target_feature="simd128")] {
+            cast([
+              u16x8(u16x8_extmul_low_u8x16(self.0, rhs.0)),
+              u16x8(u16x8_extmul_high_u8x16(self.0, rhs.0)),
+            ])
           } else {
             let self_array = self.to_array();
             let rhs_array = rhs.to_array();
@@ -1504,30 +1509,11 @@ impl u8x16 {
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (Self, Self) {
         pick! {
-          if #[cfg(all(target_feature="avx2", not(target_feature="avx512bw")))] {
+          if #[cfg(any(all(target_feature="avx2", not(target_feature="avx512bw")), target_feature="simd128", all(target_feature="neon", target_arch="aarch64")))] {
             Self::split_low_high(self.widening_mul(rhs))
           } else if #[cfg(all(target_feature="sse2", not(target_feature="avx2")))] {
             let [even, odd] = self.mul_even_odd(rhs);
             Self::join_even_odd(even, odd)
-          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
-            let low_wide_mul = vreinterpretq_u8_u16(
-              vmull_u8(vget_low_u8(self.0), vget_low_u8(rhs.0)),
-            );
-            let high_wide_mul = vreinterpretq_u8_u16(
-              vmull_u8(vget_high_u8(self.0), vget_high_u8(rhs.0)),
-            );
-            let low_high = vuzpq_u8(low_wide_mul, high_wide_mul);
-            (
-              Self(low_high.0),
-              Self(low_high.1),
-            )
-          } else if #[cfg(target_feature="simd128")] {
-            let [low, high] = cast::<u16x16, [u16x8; 2]>(self.widening_mul(rhs));
-
-            (
-              Self(u8x16_shuffle::<0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30>(low.0, high.0)),
-              Self(u8x16_shuffle::<1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31>(low.0, high.0)),
-            )
           } else {
             // TODO(perf): This implementation looks quite bad. Is there a better
             // one?
@@ -1601,16 +1587,8 @@ impl u8x16 {
         pick! {
           if #[cfg(any(target_feature="avx512bw", all(target_feature="sse2", not(target_feature="avx2"))))] {
             self.mul_even_odd_high(rhs)
-          } else if #[cfg(any(target_feature="avx2", target_feature="simd128"))] {
+          } else if #[cfg(any(target_feature="avx2", target_feature="simd128", all(target_feature="neon", target_arch="aarch64")))] {
             self.mul_keep_low_high(rhs).1
-          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
-            let low_wide_mul = vreinterpretq_u8_u16(
-              vmull_u8(vget_low_u8(self.0), vget_low_u8(rhs.0)),
-            );
-            let high_wide_mul = vreinterpretq_u8_u16(
-              vmull_u8(vget_high_u8(self.0), vget_high_u8(rhs.0)),
-            );
-            Self(vuzpq_u8(low_wide_mul, high_wide_mul).1)
           } else {
             let self_array = self.to_array();
             let rhs_array = rhs.to_array();
@@ -1735,20 +1713,39 @@ impl_unsigned_mul_even_odd_high!(
     ))
 );
 
-#[cfg(all(target_feature = "avx2", not(target_feature = "avx512bw")))]
+#[cfg(any(
+    all(target_feature = "avx2", not(target_feature = "avx512bw")),
+    target_feature = "simd128",
+    all(target_feature = "neon", target_arch = "aarch64"),
+))]
 safe_target_feature! {
 impl u8x16 {
     /// Splits 16-bit lanes into their low and high bytes.
     #[inline]
     pub(crate) fn split_low_high(lanes: u16x16) -> (Self, Self) {
-        // Moves the low bytes of each 128-bit half in front of its high bytes
-        const INDICES: u8x32 = u8x32::from_array([
-            0, 2, 4, 6, 8, 10, 12, 14, 1, 3, 5, 7, 9, 11, 13, 15,
-            0, 2, 4, 6, 8, 10, 12, 14, 1, 3, 5, 7, 9, 11, 13, 15,
-        ]);
-        let [a, b]: [u64x2; 2] = cast(_mm256_shuffle_epi8(lanes.0, INDICES.0));
+        pick! {
+          if #[cfg(target_feature="avx2")] {
+            // Moves the low bytes of each 128-bit half in front of its high bytes
+            const INDICES: u8x32 = u8x32::from_array([
+              0, 2, 4, 6, 8, 10, 12, 14, 1, 3, 5, 7, 9, 11, 13, 15,
+              0, 2, 4, 6, 8, 10, 12, 14, 1, 3, 5, 7, 9, 11, 13, 15,
+            ]);
+            let [a, b]: [u64x2; 2] = cast(_mm256_shuffle_epi8(lanes.0, INDICES.0));
 
-        (cast(a.interleave_low(b)), cast(a.interleave_high(b)))
+            (cast(a.interleave_low(b)), cast(a.interleave_high(b)))
+          } else if #[cfg(target_feature="simd128")] {
+            let [a, b]: [Self; 2] = cast(lanes);
+
+            (
+              Self(u8x16_shuffle::<0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30>(a.0, b.0)),
+              Self(u8x16_shuffle::<1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31>(a.0, b.0)),
+            )
+          } else {
+            let [a, b]: [Self; 2] = cast(lanes);
+
+            (Self(vuzp1q_u8(a.0, b.0)), Self(vuzp2q_u8(a.0, b.0)))
+          }
+        }
     }
 }
 }

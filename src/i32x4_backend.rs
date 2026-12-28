@@ -383,27 +383,10 @@ impl i32x4 {
               u32x4(_mm_unpacklo_epi64(ll_hh_1, ll_hh_2)),
               i32x4(_mm_unpackhi_epi64(ll_hh_1, ll_hh_2)),
             )
-          } else if #[cfg(target_feature="simd128")] {
-            let low_wide_mul = i64x2_extmul_low_i32x4(self.0, rhs.0);
-            let high_wide_mul = i64x2_extmul_high_i32x4(self.0, rhs.0);
+          } else if #[cfg(any(target_feature="simd128", all(target_feature="neon", target_arch="aarch64")))] {
+            let (low, high) = u32x4::split_low_high(cast(self.widening_mul(rhs)));
 
-            (
-              u32x4(i32x4_shuffle::<0, 2, 4, 6>(low_wide_mul, high_wide_mul)),
-              i32x4(i32x4_shuffle::<1, 3, 5, 7>(low_wide_mul, high_wide_mul)),
-            )
-          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
-            let low_wide_mul = vreinterpretq_s32_s64(
-              vmull_s32(vget_low_s32(self.0), vget_low_s32(rhs.0)),
-            );
-            let high_wide_mul = vreinterpretq_s32_s64(
-              vmull_s32(vget_high_s32(self.0), vget_high_s32(rhs.0)),
-            );
-            let low_high = vuzpq_s32(low_wide_mul, high_wide_mul);
-
-            (
-              u32x4(vreinterpretq_u32_s32(low_high.0)),
-              i32x4(low_high.1),
-            )
+            (low, cast(high))
           } else {
             // TODO(perf): This implementation looks quite bad. Is there a better
             // one?
@@ -449,20 +432,8 @@ impl i32x4 {
             let ll_hh_2 = _mm_unpackhi_epi32(even_wide_mul, odd_wide_mul);
 
             Self(_mm_unpackhi_epi64(ll_hh_1, ll_hh_2))
-          } else if #[cfg(target_feature="simd128")] {
-            let low_wide_mul = i64x2_extmul_low_i32x4(self.0, rhs.0);
-            let high_wide_mul = i64x2_extmul_high_i32x4(self.0, rhs.0);
-
-            Self(i32x4_shuffle::<1, 3, 5, 7>(low_wide_mul, high_wide_mul))
-          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
-            let low_wide_mul = vreinterpretq_s32_s64(
-              vmull_s32(vget_low_s32(self.0), vget_low_s32(rhs.0)),
-            );
-            let high_wide_mul = vreinterpretq_s32_s64(
-              vmull_s32(vget_high_s32(self.0), vget_high_s32(rhs.0)),
-            );
-
-            Self(vuzpq_s32(low_wide_mul, high_wide_mul).1)
+          } else if #[cfg(any(target_feature="simd128", all(target_feature="neon", target_arch="aarch64")))] {
+            self.mul_keep_low_high(rhs).1
           } else {
             let self_array = self.to_array();
             let rhs_array = rhs.to_array();

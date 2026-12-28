@@ -553,6 +553,11 @@ impl i8x16 {
               lo: i16x8(low_wide_mul),
               hi: i16x8(high_wide_mul),
             })
+          } else if #[cfg(target_feature="simd128")] {
+            cast([
+              i16x8(i16x8_extmul_low_i8x16(self.0, rhs.0)),
+              i16x8(i16x8_extmul_high_i8x16(self.0, rhs.0)),
+            ])
           } else {
             let self_array = self.to_array();
             let rhs_array = rhs.to_array();
@@ -582,7 +587,7 @@ impl i8x16 {
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (u8x16, i8x16) {
         pick! {
-          if #[cfg(all(target_feature="avx2", not(target_feature="avx512bw")))] {
+          if #[cfg(any(all(target_feature="avx2", not(target_feature="avx512bw")), target_feature="simd128", all(target_feature="neon", target_arch="aarch64")))] {
             let (low, high) = u8x16::split_low_high(cast(self.widening_mul(rhs)));
 
             (low, cast(high))
@@ -591,26 +596,6 @@ impl i8x16 {
             let (low, high) = u8x16::join_even_odd(cast(even), cast(odd));
 
             (low, cast(high))
-          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
-            let low_wide_mul = vreinterpretq_s8_s16(
-              vmull_s8(vget_low_s8(self.0), vget_low_s8(rhs.0)),
-            );
-            let high_wide_mul = vreinterpretq_s8_s16(
-              vmull_s8(vget_high_s8(self.0), vget_high_s8(rhs.0)),
-            );
-            let low_high = vuzpq_s8(low_wide_mul, high_wide_mul);
-
-            (
-              u8x16(vreinterpretq_u8_s8(low_high.0)),
-              i8x16(low_high.1),
-            )
-          } else if #[cfg(target_feature="simd128")] {
-            let [low, high] = cast::<i16x16, [i16x8; 2]>(self.widening_mul(rhs));
-
-            (
-              u8x16(i8x16_shuffle::<0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30>(low.0, high.0)),
-              i8x16(i8x16_shuffle::<1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31>(low.0, high.0)),
-            )
           } else {
             // TODO(perf): This implementation looks quite bad. Is there a better
             // one?
@@ -682,17 +667,8 @@ impl i8x16 {
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(any(target_feature="sse2", target_feature="simd128"))] {
+          if #[cfg(any(target_feature="sse2", target_feature="simd128", all(target_feature="neon", target_arch="aarch64")))] {
             self.mul_keep_low_high(rhs).1
-          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
-            let low_wide_mul = vreinterpretq_s8_s16(
-              vmull_s8(vget_low_s8(self.0), vget_low_s8(rhs.0)),
-            );
-            let high_wide_mul = vreinterpretq_s8_s16(
-              vmull_s8(vget_high_s8(self.0), vget_high_s8(rhs.0)),
-            );
-
-            Self(vuzpq_s8(low_wide_mul, high_wide_mul).1)
           } else {
             let self_array = self.to_array();
             let rhs_array = rhs.to_array();
