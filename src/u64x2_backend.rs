@@ -1042,7 +1042,7 @@ impl u64x2 {
                 (0, 1) => input.shuffle_consts::<0, 1>(),
                 (1, 0) => input.shuffle_consts::<1, 0>(),
                 (1, 1) => input.shuffle_consts::<1, 1>(),
-                (2.., 2..) => unreachable!(),
+                (2.., _) | (_, 2..) => unreachable!(),
             };
         }
 
@@ -1058,7 +1058,7 @@ impl u64x2 {
                     (3, 0) => u64x2_shuffle::<3, 0>(a.0, b.0),
                     (3, 1) => u64x2_shuffle::<3, 1>(a.0, b.0),
                     (0..2, 0..2) | (2..4, 2..4) => unreachable!("covered by the previous branch"),
-                    (4.., 4..) => unreachable!(),
+                    (4.., _) | (_, 4..) => unreachable!(),
                 })
             } else {
                 // Put the source of the first output lane first.
@@ -1113,7 +1113,7 @@ impl u64x2 {
             (false, 0, 1) => Self::shuffle_consts_2::<0, 3>(first, second),
             (false, 1, 0) => Self::shuffle_consts_2::<1, 2>(first, second),
             (false, 1, 1) => Self::shuffle_consts_2::<1, 3>(first, second),
-            (_, 2.., 2..) => unreachable!(),
+            (_, 2.., _) | (_, _, 2..) => unreachable!(),
         }
     }
 
