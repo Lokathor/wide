@@ -1069,25 +1069,8 @@ impl u32x4 {
               Self(_mm_unpacklo_epi64(ll_hh_1, ll_hh_2)),
               Self(_mm_unpackhi_epi64(ll_hh_1, ll_hh_2)),
             )
-          } else if #[cfg(target_feature="simd128")] {
-            let low_wide_mul = u64x2_extmul_low_u32x4(self.0, rhs.0);
-            let high_wide_mul = u64x2_extmul_high_u32x4(self.0, rhs.0);
-            (
-              Self(u32x4_shuffle::<0, 2, 4, 6>(low_wide_mul, high_wide_mul)),
-              Self(u32x4_shuffle::<1, 3, 5, 7>(low_wide_mul, high_wide_mul)),
-            )
-          } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
-            let low_wide_mul = vreinterpretq_u32_u64(
-              vmull_u32(vget_low_u32(self.0), vget_low_u32(rhs.0)),
-            );
-            let high_wide_mul = vreinterpretq_u32_u64(
-              vmull_u32(vget_high_u32(self.0), vget_high_u32(rhs.0)),
-            );
-            let low_high = vuzpq_u32(low_wide_mul, high_wide_mul);
-            (
-              Self(low_high.0),
-              Self(low_high.1),
-            )
+          } else if #[cfg(any(target_feature="simd128", all(target_feature="neon", target_arch="aarch64")))] {
+            Self::split_low_high(self.widening_mul(rhs))
           } else {
             // TODO(perf): This implementation looks quite bad. Is there a better
             // one?
@@ -1135,15 +1118,8 @@ impl u32x4 {
             let b : [u32;4]= cast(oddp);
             cast([a[1],b[1],a[3],b[3]])
 
-          } else if #[cfg(target_feature="simd128")] {
-            let low =  u64x2_extmul_low_u32x4(self.0, rhs.0);
-            let high = u64x2_extmul_high_u32x4(self.0, rhs.0);
-
-            Self(u32x4_shuffle::<1, 3, 5, 7>(low, high))
-          } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))] {
-            let l = vmull_u32(vget_low_u32(self.0), vget_low_u32(rhs.0));
-            let h = vmull_u32(vget_high_u32(self.0), vget_high_u32(rhs.0));
-            u32x4(vcombine_u32(vshrn_n_u64(l,32), vshrn_n_u64(h,32)))
+          } else if #[cfg(any(target_feature="simd128", all(target_feature="neon", target_arch="aarch64")))] {
+            self.mul_keep_low_high(rhs).1
           } else {
             let a: [u32; 4] = cast(self);
             let b: [u32; 4] = cast(rhs);
@@ -1376,6 +1352,31 @@ impl u32x4 {
         const WITHIN_LANE: u32x4 = u32x4::splat(u32::from_ne_bytes([0, 1, 2, 3]));
 
         cast::<u32x4, u8x16>(base | WITHIN_LANE)
+    }
+}
+}
+
+#[cfg(any(
+    target_feature = "simd128",
+    all(target_feature = "neon", target_arch = "aarch64"),
+))]
+safe_target_feature! {
+impl u32x4 {
+    /// Splits 64-bit lanes into their low and high halves.
+    #[inline]
+    pub(crate) fn split_low_high(lanes: u64x4) -> (Self, Self) {
+        let [a, b]: [Self; 2] = cast(lanes);
+
+        pick! {
+          if #[cfg(target_feature="simd128")] {
+            (
+              Self(u32x4_shuffle::<0, 2, 4, 6>(a.0, b.0)),
+              Self(u32x4_shuffle::<1, 3, 5, 7>(a.0, b.0)),
+            )
+          } else {
+            (Self(vuzp1q_u32(a.0, b.0)), Self(vuzp2q_u32(a.0, b.0)))
+          }
+        }
     }
 }
 }
