@@ -1185,13 +1185,7 @@ fn test_exp2() {
             let expected = Simd::from_array(value.map(Libm::<T>::exp2));
             let actual = Simd::from_array(value).exp2();
 
-            match Unsigned::BITS {
-                32 => assert_float_eq!(actual, expected, max_ulp_diff = 1, dbg!(value)),
-                // TODO(precision): `f64xN::exp2` has a large ULP difference.
-                // Not sure if this is acceptable or not.
-                64 => assert_float_eq!(actual, expected, max_ulp_diff = 2000, dbg!(value)),
-                _ => unimplemented!(),
-            }
+            assert_float_eq!(actual, expected, max_ulp_diff = 1, dbg!(value));
         }
     });
 }
