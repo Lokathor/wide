@@ -255,17 +255,10 @@ impl i32x16 {
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (u32x16, i32x16) {
         pick! {
           if #[cfg(all(target_feature="avx512f", target_feature="avx512dq"))] {
-            let even_wide_mul = _mm512_mul_epi32(self.0, rhs.0);
-            let odd_wide_mul = _mm512_mul_epi32(
-              _mm512_shuffle_epi32::<0b_00_11_00_01>(self.0),
-              _mm512_shuffle_epi32::<0b_00_11_00_01>(rhs.0),
-            );
-            let ll_hh_1 = _mm512_unpacklo_epi32(even_wide_mul, odd_wide_mul);
-            let ll_hh_2 = _mm512_unpackhi_epi32(even_wide_mul, odd_wide_mul);
-            (
-              u32x16(_mm512_unpacklo_epi64(ll_hh_1, ll_hh_2)),
-              i32x16(_mm512_unpackhi_epi64(ll_hh_1, ll_hh_2)),
-            )
+            let [even, odd] = self.mul_even_odd(rhs);
+            let (low, high) = u32x16::join_even_odd(cast(even), cast(odd));
+
+            (low, cast(high))
           } else {
             let [self_a, self_b] = cast::<i32x16, [i32x8; 2]>(self);
             let [rhs_a, rhs_b] = cast::<i32x16, [i32x8; 2]>(rhs);
@@ -284,14 +277,7 @@ impl i32x16 {
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(all(target_feature="avx512f", target_feature="avx512dq"))] {
-            let even_wide_mul = _mm512_mul_epi32(self.0, rhs.0);
-            let odd_wide_mul = _mm512_mul_epi32(
-              _mm512_shuffle_epi32::<0b_00_11_00_01>(self.0),
-              _mm512_shuffle_epi32::<0b_00_11_00_01>(rhs.0),
-            );
-            let ll_hh_1 = _mm512_unpacklo_epi32(even_wide_mul, odd_wide_mul);
-            let ll_hh_2 = _mm512_unpackhi_epi32(even_wide_mul, odd_wide_mul);
-            Self(_mm512_unpackhi_epi64(ll_hh_1, ll_hh_2))
+            self.mul_keep_low_high(rhs).1
           } else {
             let [self_a, self_b] = cast::<i32x16, [i32x8; 2]>(self);
             let [rhs_a, rhs_b] = cast::<i32x16, [i32x8; 2]>(rhs);
@@ -436,3 +422,11 @@ impl i32x16 {
     }
 }
 }
+
+impl_mul_even_odd_32!(
+    i32x16,
+    i64x8,
+    _mm512_mul_epi32,
+    _mm512_shuffle_epi32,
+    cfg(all(target_feature = "avx512f", target_feature = "avx512dq"))
+);

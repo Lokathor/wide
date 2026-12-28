@@ -333,16 +333,9 @@ impl i32x4 {
             let b = _mm256_cvtepi32_epi64(rhs.0);
             cast(_mm256_mul_epi32(a, b))
           } else if #[cfg(target_feature="sse4.1")] {
-              let evenp = _mm_mul_epi32(self.0, rhs.0);
+              let [even, odd] = self.mul_even_odd(rhs);
 
-              let oddp = _mm_mul_epi32(
-                _mm_srli_epi64::<32>(self.0),
-                _mm_srli_epi64::<32>(rhs.0));
-
-              i64x4(crate::i64x4_backend::Inner {
-                lo: i64x2(_mm_unpacklo_epi64(evenp, oddp)),
-                hi: i64x2(_mm_unpackhi_epi64(evenp, oddp))
-              })
+              cast([even.interleave_low(odd), even.interleave_high(odd)])
           } else if #[cfg(target_feature="simd128")] {
               i64x4(crate::i64x4_backend::Inner {
                 lo: i64x2(i64x2_extmul_low_i32x4(self.0, rhs.0)),
@@ -371,18 +364,10 @@ impl i32x4 {
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (u32x4, i32x4) {
         pick! {
           if #[cfg(target_feature="sse4.1")] {
-            let even_wide_mul = _mm_mul_epi32(self.0, rhs.0);
-            let odd_wide_mul = _mm_mul_epi32(
-              _mm_shuffle_epi32::<0b_00_11_00_01>(self.0),
-              _mm_shuffle_epi32::<0b_00_11_00_01>(rhs.0),
-            );
-            let ll_hh_1 = _mm_unpacklo_epi32(even_wide_mul, odd_wide_mul);
-            let ll_hh_2 = _mm_unpackhi_epi32(even_wide_mul, odd_wide_mul);
+            let [even, odd] = self.mul_even_odd(rhs);
+            let (low, high) = u32x4::join_even_odd(cast(even), cast(odd));
 
-            (
-              u32x4(_mm_unpacklo_epi64(ll_hh_1, ll_hh_2)),
-              i32x4(_mm_unpackhi_epi64(ll_hh_1, ll_hh_2)),
-            )
+            (low, cast(high))
           } else if #[cfg(any(target_feature="simd128", all(target_feature="neon", target_arch="aarch64")))] {
             let (low, high) = u32x4::split_low_high(cast(self.widening_mul(rhs)));
 
@@ -422,17 +407,11 @@ impl i32x4 {
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(target_feature="sse4.1")] {
-            let even_wide_mul = _mm_mul_epi32(self.0, rhs.0);
-            let odd_wide_mul = _mm_mul_epi32(
-              _mm_shuffle_epi32::<0b_00_11_00_01>(self.0),
-              _mm_shuffle_epi32::<0b_00_11_00_01>(rhs.0),
-            );
-            let ll_hh_1 = _mm_unpacklo_epi32(even_wide_mul, odd_wide_mul);
-            let ll_hh_2 = _mm_unpackhi_epi32(even_wide_mul, odd_wide_mul);
-
-            Self(_mm_unpackhi_epi64(ll_hh_1, ll_hh_2))
-          } else if #[cfg(any(target_feature="simd128", all(target_feature="neon", target_arch="aarch64")))] {
+          if #[cfg(any(
+            target_feature="sse4.1",
+            target_feature="simd128",
+            all(target_feature="neon", target_arch="aarch64"),
+          ))] {
             self.mul_keep_low_high(rhs).1
           } else {
             let self_array = self.to_array();
@@ -606,3 +585,11 @@ impl i32x4 {
     }
 }
 }
+
+impl_mul_even_odd_32!(
+    i32x4,
+    i64x2,
+    _mm_mul_epi32,
+    _mm_shuffle_epi32,
+    cfg(target_feature = "sse4.1")
+);
