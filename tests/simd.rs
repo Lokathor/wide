@@ -1511,6 +1511,93 @@ fn test_shuffle_const_n4_64bit() {
 }
 
 #[test]
+fn test_shuffle_const_n8() {
+    let array = [21, 32, 43, 54, 65, 76, 1 << 31, u32::MAX];
+    let simd = u32x8::from_array(array);
+
+    macro_rules! permutations {
+        ($([$($index:literal),+]),+ $(,)?) => {$(
+            assert_eq!(
+                simd.shuffle_consts::<$($index),+>().to_array(),
+                [$(array[$index]),+],
+                "indices {:?}", [$($index),+],
+            );
+        )+};
+    }
+    permutations!(
+        // Identity.
+        [0, 1, 2, 3, 4, 5, 6, 7],
+        // AVX2 vpshufd: apply the same shuffle to both halves.
+        [3, 0, 3, 1, 7, 4, 7, 5],
+        [1, 0, 3, 2, 5, 4, 7, 6],
+        // AVX2 vpermq: move whole 64-bit pairs.
+        [6, 7, 2, 3, 4, 5, 0, 1],
+        [4, 5, 6, 7, 0, 1, 2, 3],
+        [0, 1, 0, 1, 0, 1, 0, 1],
+        // Almost a vpshufd or a vpermq, but one lane differs.
+        [3, 0, 3, 1, 7, 4, 7, 6],
+        [6, 7, 2, 3, 4, 5, 0, 0],
+        // Broadcasts.
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [3, 3, 3, 3, 3, 3, 3, 3],
+        [4, 4, 4, 4, 4, 4, 4, 4],
+        [5, 5, 5, 5, 5, 5, 5, 5],
+        [6, 6, 6, 6, 6, 6, 6, 6],
+        [7, 7, 7, 7, 7, 7, 7, 7],
+        // Rotations.
+        [1, 2, 3, 4, 5, 6, 7, 0],
+        [2, 3, 4, 5, 6, 7, 0, 1],
+        [3, 4, 5, 6, 7, 0, 1, 2],
+        [5, 6, 7, 0, 1, 2, 3, 4],
+        [6, 7, 0, 1, 2, 3, 4, 5],
+        [7, 0, 1, 2, 3, 4, 5, 6],
+        // Reverse, interleave, deinterleave and transpose.
+        [7, 6, 5, 4, 3, 2, 1, 0],
+        [0, 4, 1, 5, 2, 6, 3, 7],
+        [0, 2, 4, 6, 1, 3, 5, 7],
+        [0, 4, 2, 6, 1, 5, 3, 7],
+        // Each half from a single different half.
+        [7, 5, 6, 4, 2, 0, 3, 1],
+        // Fixed pseudo-random selections.
+        [6, 3, 0, 6, 1, 7, 4, 1],
+        [5, 5, 2, 3, 7, 1, 0, 6],
+        [2, 4, 2, 7, 0, 6, 1, 4],
+        [7, 4, 5, 1, 6, 1, 3, 0],
+        [1, 2, 2, 0, 5, 7, 7, 4],
+        [3, 6, 3, 4, 0, 3, 5, 2],
+        [4, 2, 3, 5, 4, 4, 6, 7],
+        [6, 0, 7, 3, 4, 2, 6, 5],
+    );
+
+    let signed = i32x8::from_array([-11, 22, -33, 44, -55, 66, i32::MIN, 88]);
+    assert_eq!(
+        signed.shuffle_consts::<6, 3, 1, 4, 0, 6, 5, 2>(),
+        i32x8::from_array([i32::MIN, 44, 22, -55, -11, i32::MIN, 66, -33])
+    );
+
+    let float_bits = [
+        (-0.0f32).to_bits(),
+        0x7fc0_1234,
+        1.5f32.to_bits(),
+        0,
+        2.0f32.to_bits(),
+        (-3.0f32).to_bits(),
+        f32::INFINITY.to_bits(),
+        0xffc0_5678,
+    ];
+    let floats = f32x8::from_bits(u32x8::from_array(float_bits));
+    assert_eq!(
+        floats
+            .shuffle_consts::<7, 0, 1, 3, 6, 1, 0, 5>()
+            .to_bits()
+            .to_array(),
+        [7, 0, 1, 3, 6, 1, 0, 5].map(|i: usize| float_bits[i])
+    );
+}
+
+#[test]
 fn test_shuffle_const_n8_64bit() {
     let array = [21, 32, 43, 54, 65, 76, 1 << 63, u64::MAX];
     let simd = u64x8::from_array(array);

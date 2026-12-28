@@ -1139,6 +1139,8 @@ impl u32x4 {
 safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl u32x4 {
+    // Wrap indices modulo four so shuffle_consts_2 can pass its concatenated
+    // indices through unchanged on stable Rust.
     #[inline]
     pub(crate) fn shuffle_consts_backend<
         const I0: usize,
@@ -1148,7 +1150,7 @@ impl u32x4 {
     >(
         self,
     ) -> Self {
-        if const { I0 == 0 && I1 == 1 && I2 == 2 && I3 == 3 } {
+        if const { I0.is_multiple_of(4) && I1 % 4 == 1 && I2 % 4 == 2 && I3 % 4 == 3 } {
             self
         } else {
             pick! {
@@ -1172,16 +1174,36 @@ impl u32x4 {
                 // - This operation is `nomem` because it only uses registers
                 // - This operation is `nostack` because it only uses registers
                 // - `result` always gets initialized
+                #[cfg(not(target_feature = "avx"))]
                 unsafe {
                   asm!(
                     "pshufd {result}, {value}, {immediate}",
                     result = lateout(xmm_reg) result,
                     value = in(xmm_reg) value,
                     immediate = const {
-                      let i0 = I0 as u32;
-                      let i1 = (I1 as u32) << 2;
-                      let i2 = (I2 as u32) << 4;
-                      let i3 = (I3 as u32) << 6;
+                      let i0 = I0 as u32 % 4;
+                      let i1 = (I1 as u32 % 4) << 2;
+                      let i2 = (I2 as u32 % 4) << 4;
+                      let i3 = (I3 as u32 % 4) << 6;
+
+                      (i0 | i1 | i2 | i3).cast_signed()
+                    },
+                    options(pure, nomem, nostack),
+                  );
+                }
+                // SAFETY: same as above. The legacy encoding can stall when the upper
+                // halves of AVX registers are in use.
+                #[cfg(target_feature = "avx")]
+                unsafe {
+                  asm!(
+                    "vpshufd {result}, {value}, {immediate}",
+                    result = lateout(xmm_reg) result,
+                    value = in(xmm_reg) value,
+                    immediate = const {
+                      let i0 = I0 as u32 % 4;
+                      let i1 = (I1 as u32 % 4) << 2;
+                      let i2 = (I2 as u32 % 4) << 4;
+                      let i3 = (I3 as u32 % 4) << 6;
 
                       (i0 | i1 | i2 | i3).cast_signed()
                     },
@@ -1195,82 +1217,236 @@ impl u32x4 {
                 target_arch = "aarch64",
                 target_endian = "little",
               ))] {
-                // Special case for duplicate
-                if const { I0 == 1 && I1 == 1 && I2 == 1 && I3 == 1 } {
-                  Self(vdupq_laneq_u32::<1>(self.0))
-                } else if const { I0 == 2 && I1 == 2 && I2 == 2 && I3 == 2 } {
-                  Self(vdupq_laneq_u32::<2>(self.0))
-                } else if const { I0 == 3 && I1 == 3 && I2 == 3 && I3 == 3 } {
-                  Self(vdupq_laneq_u32::<3>(self.0))
-                }
-                // Special case for rotate
-                else if const { I0 == 1 && I1 == 2 && I2 == 3 && I3 == 0 } {
-                  Self(vextq_u32::<1>(self.0, self.0))
-                } else if const { I0 == 2 && I1 == 3 && I2 == 0 && I3 == 1 } {
-                  Self(vextq_u32::<2>(self.0, self.0))
-                } else if const { I0 == 3 && I1 == 0 && I2 == 1 && I3 == 2 } {
-                  Self(vextq_u32::<3>(self.0, self.0))
-                }
-                // Special case for zip
-                else if const { I0 == 0 && I1 == 0 && I2 == 1 && I3 == 1 } {
-                  Self(vzip1q_u32(self.0, self.0))
-                } else if const { I0 == 2 && I1 == 2 && I2 == 3 && I3 == 3 } {
-                  Self(vzip2q_u32(self.0, self.0))
-                }
-                // Special case for unzip
-                else if const { I0 == 0 && I1 == 2 && I2 == 0 && I3 == 2 } {
-                  Self(vuzp1q_u32(self.0, self.0))
-                } else if const { I0 == 1 && I1 == 3 && I2 == 1 && I3 == 3 } {
-                  Self(vuzp2q_u32(self.0, self.0))
-                }
-                // Special case for transpose
-                else if const { I0 == 0 && I1 == 0 && I2 == 2 && I3 == 2 } {
-                  Self(vtrn1q_u32(self.0, self.0))
-                } else if const { I0 == 1 && I1 == 1 && I2 == 3 && I3 == 3 } {
-                  Self(vtrn2q_u32(self.0, self.0))
-                }
-                // Special case for reverse
-                else if const { I0 == 1 && I1 == 0 && I2 == 3 && I3 == 2 } {
-                  Self(vrev64q_u32(self.0))
-                }
-                // Fallback
-                else {
-                  Self(vreinterpretq_u32_u8(vqtbl1q_u8(
-                    vreinterpretq_u8_u32(self.0),
-                    const {
-                      u8x16::from_array([
-                        I0 as u8 * 4,
-                        I0 as u8 * 4 + 1,
-                        I0 as u8 * 4 + 2,
-                        I0 as u8 * 4 + 3,
-                        I1 as u8 * 4,
-                        I1 as u8 * 4 + 1,
-                        I1 as u8 * 4 + 2,
-                        I1 as u8 * 4 + 3,
-                        I2 as u8 * 4,
-                        I2 as u8 * 4 + 1,
-                        I2 as u8 * 4 + 2,
-                        I2 as u8 * 4 + 3,
-                        I3 as u8 * 4,
-                        I3 as u8 * 4 + 1,
-                        I3 as u8 * 4 + 2,
-                        I3 as u8 * 4 + 3,
-                      ]).0
-                    },
-                  )))
+                match const { [I0 % 4, I1 % 4, I2 % 4, I3 % 4] } {
+                  // Special case for duplicate
+                  [1, 1, 1, 1] => Self(vdupq_laneq_u32::<1>(self.0)),
+                  [2, 2, 2, 2] => Self(vdupq_laneq_u32::<2>(self.0)),
+                  [3, 3, 3, 3] => Self(vdupq_laneq_u32::<3>(self.0)),
+                  // Special case for rotate
+                  [1, 2, 3, 0] => Self(vextq_u32::<1>(self.0, self.0)),
+                  [2, 3, 0, 1] => Self(vextq_u32::<2>(self.0, self.0)),
+                  [3, 0, 1, 2] => Self(vextq_u32::<3>(self.0, self.0)),
+                  // Special case for zip
+                  [0, 0, 1, 1] => Self(vzip1q_u32(self.0, self.0)),
+                  [2, 2, 3, 3] => Self(vzip2q_u32(self.0, self.0)),
+                  // Special case for unzip
+                  [0, 2, 0, 2] => Self(vuzp1q_u32(self.0, self.0)),
+                  [1, 3, 1, 3] => Self(vuzp2q_u32(self.0, self.0)),
+                  // Special case for transpose
+                  [0, 0, 2, 2] => Self(vtrn1q_u32(self.0, self.0)),
+                  [1, 1, 3, 3] => Self(vtrn2q_u32(self.0, self.0)),
+                  // Special case for reverse
+                  [1, 0, 3, 2] => Self(vrev64q_u32(self.0)),
+                  // Fallback
+                  _ => {
+                    Self(vreinterpretq_u32_u8(vqtbl1q_u8(
+                      vreinterpretq_u8_u32(self.0),
+                      const {
+                        u8x16::from_array([
+                          (I0 as u8 % 4) * 4,
+                          (I0 as u8 % 4) * 4 + 1,
+                          (I0 as u8 % 4) * 4 + 2,
+                          (I0 as u8 % 4) * 4 + 3,
+                          (I1 as u8 % 4) * 4,
+                          (I1 as u8 % 4) * 4 + 1,
+                          (I1 as u8 % 4) * 4 + 2,
+                          (I1 as u8 % 4) * 4 + 3,
+                          (I2 as u8 % 4) * 4,
+                          (I2 as u8 % 4) * 4 + 1,
+                          (I2 as u8 % 4) * 4 + 2,
+                          (I2 as u8 % 4) * 4 + 3,
+                          (I3 as u8 % 4) * 4,
+                          (I3 as u8 % 4) * 4 + 1,
+                          (I3 as u8 % 4) * 4 + 2,
+                          (I3 as u8 % 4) * 4 + 3,
+                        ]).0
+                      },
+                    )))
+                  }
                 }
               } else if #[cfg(target_feature = "simd128")] {
                 Self(u32x4_shuffle::<I0, I1, I2, I3>(self.0, self.0))
               } else {
                 let self_array = self.to_array();
                 Self::from_array([
-                  self_array[I0],
-                  self_array[I1],
-                  self_array[I2],
-                  self_array[I3],
+                  self_array[I0 % 4],
+                  self_array[I1 % 4],
+                  self_array[I2 % 4],
+                  self_array[I3 % 4],
                 ])
               }
             }
+        }
+    }
+
+    /// Selects four lanes from the concatenation of `a` and `b`.
+    #[cfg(any(test, not(target_feature = "avx2")))]
+    #[inline]
+    pub(crate) fn shuffle_consts_2<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+    >(
+        a: Self,
+        b: Self,
+    ) -> Self {
+        const {
+            assert!(I0 < 8);
+            assert!(I1 < 8);
+            assert!(I2 < 8);
+            assert!(I3 < 8);
+        }
+
+        pick! {
+          if #[cfg(target_feature = "simd128")] {
+            // The compiler picks the best instructions for each selection.
+            Self(u32x4_shuffle::<I0, I1, I2, I3>(a.0, b.0))
+          } else {
+            // Put the source of the first output lane first.
+            let (a, b) = if const { I0 < 4 } { (a, b) } else { (b, a) };
+
+            if const { I0 / 4 == I1 / 4 && I0 / 4 == I2 / 4 && I0 / 4 == I3 / 4 } {
+              return a.shuffle_consts_backend::<I0, I1, I2, I3>();
+            }
+
+            pick! {
+              if #[cfg(target_feature = "sse2")] {
+                use core::arch::asm;
+
+                // `_mm_shuffle_ps`, which selects the low two lanes from `$lo`
+                // and the high two lanes from `$hi`. Like in
+                // `shuffle_consts_backend`, inline assembly is needed to compute
+                // the immediate. Indices wrap modulo four.
+                macro_rules! shuffle_ps {
+                  ($lo:expr, $hi:expr, [$i0:expr, $i1:expr, $i2:expr, $i3:expr]) => {{
+                    let lo: __m128i = $lo;
+                    let hi: __m128i = $hi;
+                    let result: __m128i;
+
+                    // SAFETY:
+                    // - `shufps` is guaranteed with `sse2`, `vshufps` with `avx`
+                    // - It only depends on its inputs and only uses registers
+                    // - `result` always gets initialized
+                    #[cfg(target_feature = "avx")]
+                    unsafe {
+                      asm!(
+                        "vshufps {result}, {lo}, {hi}, {immediate}",
+                        result = lateout(xmm_reg) result,
+                        lo = in(xmm_reg) lo,
+                        hi = in(xmm_reg) hi,
+                        immediate = const { ($i0 % 4) | ($i1 % 4) << 2 | ($i2 % 4) << 4 | ($i3 % 4) << 6 },
+                        options(pure, nomem, nostack, preserves_flags),
+                      );
+                    }
+                    // SAFETY: same as above.
+                    #[cfg(not(target_feature = "avx"))]
+                    unsafe {
+                      asm!(
+                        "shufps {lo}, {hi}, {immediate}",
+                        lo = inlateout(xmm_reg) lo => result,
+                        hi = in(xmm_reg) hi,
+                        immediate = const { ($i0 % 4) | ($i1 % 4) << 2 | ($i2 % 4) << 4 | ($i3 % 4) << 6 },
+                        options(pure, nomem, nostack, preserves_flags),
+                      );
+                    }
+
+                    result
+                  }};
+                }
+
+                match const { [I0 % 4, I1 % 4, I2 % 4, I3 % 4] } {
+                  [0, 0, 1, 1] if const { I0 / 4 == I2 / 4 && I1 / 4 == I3 / 4 } => {
+                    return Self(_mm_unpacklo_epi32(a.0, b.0));
+                  }
+                  [2, 2, 3, 3] if const { I0 / 4 == I2 / 4 && I1 / 4 == I3 / 4 } => {
+                    return Self(_mm_unpackhi_epi32(a.0, b.0));
+                  }
+                  _ => {}
+                }
+
+                // Which lanes come from `b`, after swapping the inputs.
+                Self(match const { [I1 / 4 != I0 / 4, I2 / 4 != I0 / 4, I3 / 4 != I0 / 4] } {
+                  [false, true, true] => shuffle_ps!(a.0, b.0, [I0, I1, I2, I3]),
+                  // Gather the lanes of each input, then put them in order.
+                  [true, false, true] => {
+                    let gathered = shuffle_ps!(a.0, b.0, [I0, I2, I1, I3]);
+                    _mm_shuffle_epi32::<0b11_01_10_00>(gathered)
+                  }
+                  [true, true, false] => {
+                    let gathered = shuffle_ps!(a.0, b.0, [I0, I3, I1, I2]);
+                    _mm_shuffle_epi32::<0b01_11_10_00>(gathered)
+                  }
+                  // Build the half with lanes from both inputs first.
+                  [true, false, false] => {
+                    let low = shuffle_ps!(a.0, b.0, [I0, I0, I1, I1]);
+                    shuffle_ps!(low, a.0, [0, 2, I2, I3])
+                  }
+                  [true, true, true] => {
+                    let low = shuffle_ps!(a.0, b.0, [I0, I0, I1, I1]);
+                    shuffle_ps!(low, b.0, [0, 2, I2, I3])
+                  }
+                  [false, true, false] => {
+                    let high = shuffle_ps!(b.0, a.0, [I2, I2, I3, I3]);
+                    shuffle_ps!(a.0, high, [I0, I1, 0, 2])
+                  }
+                  [false, false, true] => {
+                    let high = shuffle_ps!(a.0, b.0, [I2, I2, I3, I3]);
+                    shuffle_ps!(a.0, high, [I0, I1, 0, 2])
+                  }
+                  [false, false, false] => unreachable!("covered by the previous branch"),
+                })
+              } else if #[cfg(all(
+                target_feature = "neon",
+                target_arch = "aarch64",
+                target_endian = "little",
+              ))] {
+                // Indices after swapping the inputs.
+                Self(match const { [I0 % 4, I1 ^ (I0 & 4), I2 ^ (I0 & 4), I3 ^ (I0 & 4)] } {
+                  // Special case for concatenated rotate
+                  [1, 2, 3, 4] => vextq_u32::<1>(a.0, b.0),
+                  [2, 3, 4, 5] => vextq_u32::<2>(a.0, b.0),
+                  [3, 4, 5, 6] => vextq_u32::<3>(a.0, b.0),
+                  // Special case for zip
+                  [0, 4, 1, 5] => vzip1q_u32(a.0, b.0),
+                  [2, 6, 3, 7] => vzip2q_u32(a.0, b.0),
+                  // Special case for unzip
+                  [0, 2, 4, 6] => vuzp1q_u32(a.0, b.0),
+                  [1, 3, 5, 7] => vuzp2q_u32(a.0, b.0),
+                  // Special case for transpose
+                  [0, 4, 2, 6] => vtrn1q_u32(a.0, b.0),
+                  [1, 5, 3, 7] => vtrn2q_u32(a.0, b.0),
+                  // Special case for 64-bit pairs
+                  [0, 1, 4, 5] => vcombine_u32(vget_low_u32(a.0), vget_low_u32(b.0)),
+                  [0, 1, 6, 7] => vcombine_u32(vget_low_u32(a.0), vget_high_u32(b.0)),
+                  [2, 3, 6, 7] => vcombine_u32(vget_high_u32(a.0), vget_high_u32(b.0)),
+                  // Fallback
+                  _ => {
+                    let table = uint8x16x2_t(vreinterpretq_u8_u32(a.0), vreinterpretq_u8_u32(b.0));
+                    let indices = const {
+                      let lanes = [I0 % 4, I1 ^ (I0 & 4), I2 ^ (I0 & 4), I3 ^ (I0 & 4)];
+                      let mut bytes = [0; 16];
+                      let mut i = 0;
+                      while i < 16 {
+                        bytes[i] = (lanes[i / 4] * 4 + i % 4) as u8;
+                        i += 1;
+                      }
+                      u8x16::from_array(bytes)
+                    };
+                    vreinterpretq_u32_u8(vqtbl2q_u8(table, indices.0))
+                  }
+                })
+              } else {
+                let inputs = [a.to_array(), b.to_array()];
+                Self::from_array([
+                  inputs[0][I0 % 4],
+                  inputs[const { (I1 / 4) ^ (I0 / 4) }][I1 % 4],
+                  inputs[const { (I2 / 4) ^ (I0 / 4) }][I2 % 4],
+                  inputs[const { (I3 / 4) ^ (I0 / 4) }][I3 % 4],
+                ])
+              }
+            }
+          }
         }
     }
 
@@ -1393,4 +1569,70 @@ impl u32x4 {
     /// The bit of each lane in a bitmask.
     #[allow(dead_code)]
     pub(crate) const LANE_BITS: Self = Self::from_array([1 << 0, 1 << 1, 1 << 2, 1 << 3]);
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::u32x4;
+
+    #[test]
+    fn test_shuffle_consts_2() {
+        let lanes = core::array::from_fn::<_, 8, _>(|i| (i as u32 + 1) * 0x1234_5679);
+        let a = u32x4::from_array([lanes[0], lanes[1], lanes[2], lanes[3]]);
+        let b = u32x4::from_array([lanes[4], lanes[5], lanes[6], lanes[7]]);
+
+        macro_rules! permutations {
+            ($([$($index:literal),+]),+ $(,)?) => {$(
+                assert_eq!(
+                    u32x4::shuffle_consts_2::<$($index),+>(a, b).to_array(),
+                    [$(lanes[$index]),+],
+                    "indices {:?}", [$($index),+],
+                );
+            )+};
+        }
+        permutations!(
+            // Single source a or b.
+            [3, 1, 0, 2],
+            [7, 5, 4, 6],
+            // NEON ext 1/2/3, also SSE2 masks FFT/FTT/TTT.
+            [1, 2, 3, 4],
+            [5, 6, 7, 0],
+            [2, 3, 4, 5],
+            [6, 7, 0, 1],
+            [3, 4, 5, 6],
+            [7, 0, 1, 2],
+            // NEON zip1/2, also SSE2 unpacklo/unpackhi.
+            [0, 4, 1, 5],
+            [4, 0, 5, 1],
+            [2, 6, 3, 7],
+            [6, 2, 7, 3],
+            // NEON uzp1/2.
+            [0, 2, 4, 6],
+            [4, 6, 0, 2],
+            [1, 3, 5, 7],
+            [5, 7, 1, 3],
+            // NEON trn1/2, also SSE2 mask TFT.
+            [0, 4, 2, 6],
+            [4, 0, 6, 2],
+            [1, 5, 3, 7],
+            [5, 1, 7, 3],
+            // NEON 64-bit pair moves: low/low, low/high, high/high.
+            [0, 1, 4, 5],
+            [4, 5, 0, 1],
+            [0, 1, 6, 7],
+            [4, 5, 2, 3],
+            [2, 3, 6, 7],
+            [6, 7, 2, 3],
+            // SSE2 masks TTF, TFF, and FTF (NEON tbl).
+            [3, 6, 5, 0],
+            [7, 2, 1, 4],
+            [2, 7, 1, 0],
+            [6, 3, 5, 4],
+            [3, 0, 5, 2],
+            [7, 4, 1, 6],
+            // NEON tbl with a repeated lane and with distinct lanes.
+            [1, 6, 1, 4],
+            [7, 2, 5, 0],
+        );
+    }
 }
