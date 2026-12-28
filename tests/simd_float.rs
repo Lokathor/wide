@@ -1253,6 +1253,87 @@ fn test_ln_one_exact() {
 }
 
 #[test]
+fn test_powf_simd_special_values() {
+    for_simd_types!(|T: Float, N| {
+        // Powers that are even integers whose result is always `0.0`, `1.0`
+        // or infinity (for `x != 1.0`).
+        let big = (1u128 << (T::MANTISSA_DIGITS + 11)) as T;
+        // The largest odd integer.
+        let odd = ((1u128 << T::MANTISSA_DIGITS) - 1) as T;
+        // The floats next to `1.0`.
+        let one_up = (1.0 as T).next_up();
+        let one_down = (1.0 as T).next_down();
+        let xs = [
+            0.0,
+            -0.0,
+            0.5,
+            -0.5,
+            1.0,
+            -1.0,
+            2.0,
+            -2.0,
+            one_up,
+            -one_up,
+            one_down,
+            -one_down,
+            T::INFINITY,
+            T::NEG_INFINITY,
+            T::NAN,
+        ];
+        let ns = [
+            0.0,
+            -0.0,
+            3.0,
+            -3.0,
+            2.0,
+            -2.0,
+            0.5,
+            -0.5,
+            T::INFINITY,
+            T::NEG_INFINITY,
+            T::NAN,
+            T::MAX,
+            T::MIN,
+            big,
+            -big,
+            odd,
+            -odd,
+        ];
+
+        let mut pairs = Vec::new();
+        for x in xs {
+            for n in ns {
+                // Skip finite results that go through the polynomial path.
+                let special_x = !x.is_finite() || x == 0.0 || x.abs() == 1.0;
+                let special_n = !n.is_finite() || n == 0.0 || n.abs() >= big;
+                if special_x || special_n {
+                    pairs.push((x, n));
+                }
+            }
+        }
+
+        // Results just above `MAX` overflow to infinity, never to NaN.
+        for n in [1.0 + 2.0 * T::EPSILON, 1.0 + 4.0 * T::EPSILON] {
+            let actual = Simd::splat(T::MAX).powf_simd(Simd::splat(n));
+            assert_float_eq!(actual, Simd::INFINITY, dbg!(n));
+        }
+
+        // Fill every lane with a different case so lanes are mixed. Unlike
+        // `test_powf_simd`, this checks `1.0` and the sign of `0.0` exactly.
+        for offset in 0..pairs.len() {
+            let x = std::array::from_fn::<T, N, _>(|i| pairs[(offset + i) % pairs.len()].0);
+            let n = std::array::from_fn::<T, N, _>(|i| pairs[(offset + i) % pairs.len()].1);
+            let expected = std::array::from_fn::<T, N, _>(|i| Libm::<T>::pow(x[i], n[i]));
+            let actual = Simd::from_array(x)
+                .powf_simd(Simd::from_array(n))
+                .to_array();
+
+            assert_float_eq!(actual, expected, dbg!(x, n));
+        }
+    });
+}
+
+#[test]
 fn test_powf_simd() {
     for_simd_types!(|T: Float, N| {
         for [x, n] in fuzz_iter::<[[T; N]; 2]>() {
@@ -1262,8 +1343,6 @@ fn test_powf_simd() {
                 .to_array();
 
             for (((actual, expected), x), n) in actual.into_iter().zip(expected).zip(x).zip(n) {
-                // TODO(bug): `powf` returns wrong values for many edge cases.
-                //
                 // TODO(precision): `powf` has low precision and overflows to
                 // `INFINITY` too early. This may or may not be acceptable.
                 //
@@ -1276,30 +1355,10 @@ fn test_powf_simd() {
                 if expected.abs() >= T::MAX * 1e-3 && actual == T::INFINITY.copysign(expected) {
                     continue;
                 }
-                if (x.is_finite() && x < -0.0)
-                    && (n.is_finite() && n.fract() == 0.0)
-                    && expected.is_infinite()
-                    && actual.is_nan()
-                {
-                    continue;
-                }
                 if x.is_subnormal()
                     && (n != 0.0 && float_eq!(n, 0.0, max_abs_diff = 0.1))
                     && float_eq!(expected, 1.0, max_abs_diff = 0.1)
                     && (actual == 0.0 || actual.is_infinite())
-                {
-                    continue;
-                }
-                if x.abs() > 1e4 && n < 0.0 && expected == 0.0 && actual == T::INFINITY {
-                    continue;
-                }
-                if x != 0.0 && x.abs() < 1.0 && n > 1e3 && expected == 0.0 && actual.is_infinite() {
-                    continue;
-                }
-                if x < -1.0 && n < -1e4 && expected == 0.0 && actual == T::INFINITY {
-                    continue;
-                }
-                if x == 1.0 && (n.is_nan() || n.is_infinite()) && expected == 1.0 && actual.is_nan()
                 {
                     continue;
                 }
@@ -1310,60 +1369,11 @@ fn test_powf_simd() {
                 {
                     continue;
                 }
-                if x.is_nan() && n == 0.0 && expected == 1.0 && actual.is_nan() {
-                    continue;
-                }
-                if x == -1.0
-                    && (n > 1e2 && n.rem_euclid(2.0) == 0.0)
-                    && expected == 1.0
-                    && actual == -1.0
-                {
-                    continue;
-                }
                 if x.abs() < 1e-10
                     && (-1.0..0.0).contains(&n)
                     && expected.is_finite()
                     && actual == T::INFINITY.copysign(x)
                 {
-                    continue;
-                }
-                if x > 1.0 && n < -1e10 && expected == 0.0 && actual == T::INFINITY {
-                    continue;
-                }
-                if x.abs() == 1.0
-                    && n.is_infinite()
-                    && expected == 1.0
-                    && (actual == 0.0 || actual.is_infinite())
-                {
-                    continue;
-                }
-                if x.is_finite() && (expected.is_infinite() || expected == 0.0) && actual.is_nan() {
-                    continue;
-                }
-                if x.is_infinite() && n.is_finite() {
-                    continue;
-                }
-                if (0.9..1.0).contains(&x) && n == T::INFINITY && expected == 0.0 && actual.is_nan()
-                {
-                    continue;
-                }
-                if x.is_infinite()
-                    && n.is_infinite()
-                    && (expected.is_infinite() || expected == 0.0)
-                    && actual.is_nan()
-                {
-                    continue;
-                }
-                if x == -1.0 && n.is_infinite() && !expected.is_nan() && actual.is_nan() {
-                    continue;
-                }
-                if x.abs() < 1.0 && n < -1e10 && expected == T::INFINITY && actual == 0.0 {
-                    continue;
-                }
-                if x.abs() > 1.0 && n > 1e10 && expected == T::INFINITY && actual == 0.0 {
-                    continue;
-                }
-                if expected == T::INFINITY && actual == T::NEG_INFINITY {
                     continue;
                 }
 

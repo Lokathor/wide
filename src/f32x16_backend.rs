@@ -979,7 +979,7 @@ impl f32x16 {
         let ei = cast::<_, i32x16>(ee.round_int());
         let ej = cast::<_, i32x16>(ei + (cast::<_, i32x16>(z) >> 23));
 
-        let overflow = cast::<_, f32x16>(ej.simd_gt(i32x16::splat(0x0FF)))
+        let overflow = cast::<_, f32x16>(ej.simd_ge(i32x16::splat(0x0FF)))
             | (ee.simd_gt(f32x16::splat(300.0)));
         let underflow = cast::<_, f32x16>(ej.simd_lt(i32x16::splat(0x000)))
             | (ee.simd_lt(f32x16::splat(-300.0)));
@@ -1006,7 +1006,7 @@ impl f32x16 {
             let yi = n.simd_eq(n.round_ties_even());
 
             // Is y odd? If yes flip the sign of the result.
-            let y_odd = cast::<i32x16, f32x16>(n.round_int() << 31);
+            let y_odd = n.odd_integer_sign();
 
             let z1 = yi.select(
                 z | y_odd,
@@ -1020,13 +1020,13 @@ impl f32x16 {
 
         let x_finite = self.is_finite();
         let y_finite = n.is_finite();
-        let e_finite = ee.is_finite();
+        let e_finite = n.powf_simd_exponent_in_range(ee);
         if (x_finite & y_finite & (e_finite | x_zero)).all() {
             return z;
         }
         cold_path();
 
-        (self.is_nan() | n.is_nan()).select(self + n, z)
+        self.powf_simd_special_cases(n, z, e_finite)
     }
 
     #[inline]
