@@ -24,7 +24,7 @@
 * [#456](https://github.com/Lokathor/wide/pull/456): Add `shuffle_consts`
   function to `u64x8`, `i64x8`, `f64x8`
 
-* [#NNN](https://github.com/Lokathor/wide/pull/NNN): Add `shuffle_consts`
+* [#467](https://github.com/Lokathor/wide/pull/467): Add `shuffle_consts`
   function to `u32x8`, `i32x8`, `f32x8`
 
 * [#461](https://github.com/Lokathor/wide/pull/461),
