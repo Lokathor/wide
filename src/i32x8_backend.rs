@@ -245,24 +245,15 @@ impl i32x8 {
           if #[cfg(all(target_feature="avx512f", target_feature="avx2"))] {
             let shuffle_indices = const { i64x8::from_array([0, 4, 1, 5, 2, 6, 3, 7]).0 };
 
-            let even_wide_mul = _mm256_mul_epi32(self.0, rhs.0);
-            let odd_wide_mul = _mm256_mul_epi32(
-              _mm256_shuffle_epi32::<0b_00_11_00_01>(self.0),
-              _mm256_shuffle_epi32::<0b_00_11_00_01>(rhs.0),
-            );
-            let even_then_odd = cast::<[__m256i; 2], __m512i>([even_wide_mul, odd_wide_mul]);
-            i64x8(_mm512_permutexvar_epi64(shuffle_indices, even_then_odd))
+            i64x8(_mm512_permutexvar_epi64(shuffle_indices, cast(self.mul_even_odd(rhs))))
           } else if #[cfg(target_feature="avx2")] {
             // Move the low half of the lanes to the even ones and the high half to
             // the odd ones, so that the products are in order.
             const INDICES: __m256i = i32x8::from_array([0, 4, 1, 5, 2, 6, 3, 7]).0;
-            let a = _mm256_permutevar8x32_epi32(self.0, INDICES);
-            let b = _mm256_permutevar8x32_epi32(rhs.0, INDICES);
+            let a = Self(_mm256_permutevar8x32_epi32(self.0, INDICES));
+            let b = Self(_mm256_permutevar8x32_epi32(rhs.0, INDICES));
 
-            cast([
-              _mm256_mul_epi32(a, b),
-              _mm256_mul_epi32(_mm256_srli_epi64::<32>(a), _mm256_srli_epi64::<32>(b)),
-            ])
+            cast(a.mul_even_odd(b))
           } else {
             let [self_a, self_b] = cast::<i32x8, [i32x4; 2]>(self);
             let [rhs_a, rhs_b] = cast::<i32x8, [i32x4; 2]>(rhs);
@@ -276,18 +267,10 @@ impl i32x8 {
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (u32x8, i32x8) {
         pick! {
           if #[cfg(target_feature="avx2")] {
-            let even_wide_mul = _mm256_mul_epi32(self.0, rhs.0);
-            let odd_wide_mul = _mm256_mul_epi32(
-              _mm256_shuffle_epi32::<0b_00_11_00_01>(self.0),
-              _mm256_shuffle_epi32::<0b_00_11_00_01>(rhs.0),
-            );
-            let ll_hh_1 = _mm256_unpacklo_epi32(even_wide_mul, odd_wide_mul);
-            let ll_hh_2 = _mm256_unpackhi_epi32(even_wide_mul, odd_wide_mul);
+            let [even, odd] = self.mul_even_odd(rhs);
+            let (low, high) = u32x8::join_even_odd(cast(even), cast(odd));
 
-            (
-              u32x8(_mm256_unpacklo_epi64(ll_hh_1, ll_hh_2)),
-              i32x8(_mm256_unpackhi_epi64(ll_hh_1, ll_hh_2)),
-            )
+            (low, cast(high))
           } else {
             let [self_a, self_b] = cast::<i32x8, [i32x4; 2]>(self);
             let [rhs_a, rhs_b] = cast::<i32x8, [i32x4; 2]>(rhs);
@@ -306,15 +289,7 @@ impl i32x8 {
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
           if #[cfg(target_feature="avx2")] {
-            let even_wide_mul = _mm256_mul_epi32(self.0, rhs.0);
-            let odd_wide_mul = _mm256_mul_epi32(
-              _mm256_shuffle_epi32::<0b_00_11_00_01>(self.0),
-              _mm256_shuffle_epi32::<0b_00_11_00_01>(rhs.0),
-            );
-            let ll_hh_1 = _mm256_unpacklo_epi32(even_wide_mul, odd_wide_mul);
-            let ll_hh_2 = _mm256_unpackhi_epi32(even_wide_mul, odd_wide_mul);
-
-            Self(_mm256_unpackhi_epi64(ll_hh_1, ll_hh_2))
+            self.mul_keep_low_high(rhs).1
           } else {
             let [self_a, self_b] = cast::<i32x8, [i32x4; 2]>(self);
             let [rhs_a, rhs_b] = cast::<i32x8, [i32x4; 2]>(rhs);
@@ -516,3 +491,11 @@ impl i32x8 {
     }
 }
 }
+
+impl_mul_even_odd_32!(
+    i32x8,
+    i64x4,
+    _mm256_mul_epi32,
+    _mm256_shuffle_epi32,
+    cfg(target_feature = "avx2")
+);

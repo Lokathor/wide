@@ -75,7 +75,8 @@
   `u64x*`
 
 * [#450](https://github.com/Lokathor/wide/pull/450),
-  [#465](https://github.com/Lokathor/wide/pull/465): Speed up `saturating_mul`
+  [#465](https://github.com/Lokathor/wide/pull/465),
+  [#469](https://github.com/Lokathor/wide/pull/469): Speed up `saturating_mul`
   for 8-bit and 16-bit integer vectors on x86, `aarch64` NEON and `simd128`,
   other 8-bit, 16-bit and 32-bit multiplications on x86, and other 8-bit ones
   on `simd128`

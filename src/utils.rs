@@ -1167,3 +1167,60 @@ macro_rules! impl_unsigned_mul_even_odd_high {
         }
     };
 }
+
+/// Implements `mul_even_odd` for a 32-bit type on x86, where the only widening
+/// 32-bit multiplication, `$mul`, reads just the even lanes. It returns the
+/// 64-bit products of the even and of the odd lanes.
+macro_rules! impl_mul_even_odd_32 {
+    ($Simd:ident, $WideLanes:ident, $mul:ident, $shuffle:ident, $cfg:meta) => {
+        #[$cfg]
+        safe_target_feature! {
+        impl $Simd {
+            #[inline]
+            fn mul_even_odd(self, rhs: Self) -> [$WideLanes; 2] {
+                let odd_to_even = |x: Self| {
+                    // Shuffles are faster on Intel CPUs since Ice Lake, because
+                    // the multiplications leave more units free for them than for
+                    // shifts. Shifts are faster on older ones. Most Intel CPUs with
+                    // AVX-512 are new enough for shuffles.
+                    if cfg!(target_feature = "avx512f") {
+                        $shuffle::<0b_00_11_00_01>(x.0)
+                    } else {
+                        (cast::<Self, $WideLanes>(x) >> 32_u32).0
+                    }
+                };
+
+                [
+                    $WideLanes($mul(self.0, rhs.0)),
+                    $WideLanes($mul(odd_to_even(self), odd_to_even(rhs))),
+                ]
+            }
+        }
+        }
+    };
+}
+
+/// Implements `join_even_odd` for an unsigned 32-bit type on x86, which splits
+/// the products of `mul_even_odd` of either signedness into their low and high
+/// halves, in the order of the original lanes.
+macro_rules! impl_join_even_odd_32 {
+    ($Simd:ident, $WideLanes:ident, $shuffle:ident, $cfg:meta) => {
+        #[$cfg]
+        safe_target_feature! {
+        impl $Simd {
+            #[inline]
+            pub(crate) fn join_even_odd(even: $WideLanes, odd: $WideLanes) -> (Self, Self) {
+                let low_half = $WideLanes::splat(0xffff_ffff);
+                // Shuffles move the halves instead of shifts, which would compete
+                // with the multiplications for the same units on Intel CPUs.
+                let low_to_high = $WideLanes($shuffle::<0b_10_10_00_00>(odd.0));
+                let high_to_low = $WideLanes($shuffle::<0b_11_11_01_01>(even.0));
+                (
+                    cast(low_half.bitselect(even, low_to_high)),
+                    cast(low_half.bitselect(high_to_low, odd)),
+                )
+            }
+        }
+        }
+    };
+}

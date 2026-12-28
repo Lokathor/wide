@@ -1020,16 +1020,9 @@ impl u32x4 {
             let b = _mm256_cvtepi32_epi64(rhs.0);
             cast(_mm256_mul_epu32(a, b))
           } else if #[cfg(target_feature="sse2")] {
-            let evenp = _mm_mul_epu32(self.0, rhs.0);
+            let [even, odd] = self.mul_even_odd(rhs);
 
-            let oddp = _mm_mul_epu32(
-              _mm_srli_epi64::<32>(self.0),
-              _mm_srli_epi64::<32>(rhs.0));
-
-            u64x4(crate::u64x4_backend::Inner {
-              lo: u64x2(_mm_unpacklo_epi64(evenp, oddp)),
-              hi: u64x2(_mm_unpackhi_epi64(evenp, oddp))
-            })
+            cast([even.interleave_low(odd), even.interleave_high(odd)])
           } else if #[cfg(target_feature="simd128")] {
             u64x4(crate::u64x4_backend::Inner {
               lo: u64x2(u64x2_extmul_low_u32x4(self.0, rhs.0)),
@@ -1056,19 +1049,10 @@ impl u32x4 {
     #[inline]
     pub(crate) fn mul_keep_low_high_backend(self, rhs: Self) -> (Self, Self) {
         pick! {
-          if #[cfg(target_feature="sse4.1")] {
-            let even_wide_mul = _mm_mul_epu32(self.0, rhs.0);
-            let odd_wide_mul = _mm_mul_epu32(
-              _mm_shuffle_epi32::<0b_00_11_00_01>(self.0),
-              _mm_shuffle_epi32::<0b_00_11_00_01>(rhs.0),
-            );
+          if #[cfg(target_feature="sse2")] {
+            let [even, odd] = self.mul_even_odd(rhs);
 
-            let ll_hh_1 = _mm_unpacklo_epi32(even_wide_mul, odd_wide_mul);
-            let ll_hh_2 = _mm_unpackhi_epi32(even_wide_mul, odd_wide_mul);
-            (
-              Self(_mm_unpacklo_epi64(ll_hh_1, ll_hh_2)),
-              Self(_mm_unpackhi_epi64(ll_hh_1, ll_hh_2)),
-            )
+            Self::join_even_odd(even, odd)
           } else if #[cfg(any(target_feature="simd128", all(target_feature="neon", target_arch="aarch64")))] {
             Self::split_low_high(self.widening_mul(rhs))
           } else {
@@ -1106,19 +1090,11 @@ impl u32x4 {
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(target_feature="sse2")] {
-            let evenp = _mm_mul_epu32(self.0, rhs.0);
-
-            let oddp = _mm_mul_epu32(
-              _mm_srli_epi64::<32>(self.0),
-              _mm_srli_epi64::<32>(rhs.0));
-
-            // the compiler does a good job shuffling the lanes around
-            let a : [u32;4]= cast(evenp);
-            let b : [u32;4]= cast(oddp);
-            cast([a[1],b[1],a[3],b[3]])
-
-          } else if #[cfg(any(target_feature="simd128", all(target_feature="neon", target_arch="aarch64")))] {
+          if #[cfg(any(
+            target_feature="sse2",
+            target_feature="simd128",
+            all(target_feature="neon", target_arch="aarch64"),
+          ))] {
             self.mul_keep_low_high(rhs).1
           } else {
             let a: [u32; 4] = cast(self);
@@ -1377,6 +1353,38 @@ impl u32x4 {
             (Self(vuzp1q_u32(a.0, b.0)), Self(vuzp2q_u32(a.0, b.0)))
           }
         }
+    }
+}
+}
+
+impl_mul_even_odd_32!(
+    u32x4,
+    u64x2,
+    _mm_mul_epu32,
+    _mm_shuffle_epi32,
+    cfg(target_feature = "sse2")
+);
+impl_join_even_odd_32!(
+    u32x4,
+    u64x2,
+    _mm_shuffle_epi32,
+    cfg(target_feature = "sse4.1")
+);
+
+#[cfg(all(target_feature = "sse2", not(target_feature = "sse4.1")))]
+safe_target_feature! {
+impl u32x4 {
+    /// SSE2 has no blend instruction to use like in `impl_join_even_odd_32`, so
+    /// this takes two halves from each input at once, and then reorders them.
+    #[inline]
+    pub(crate) fn join_even_odd(even: u64x2, odd: u64x2) -> (Self, Self) {
+        let low: Self = cast(_mm_shuffle_ps::<0b_10_00_10_00>(cast(even), cast(odd)));
+        let high: Self = cast(_mm_shuffle_ps::<0b_11_01_11_01>(cast(even), cast(odd)));
+
+        (
+            low.shuffle_consts::<0, 2, 1, 3>(),
+            high.shuffle_consts::<0, 2, 1, 3>(),
+        )
     }
 }
 }
