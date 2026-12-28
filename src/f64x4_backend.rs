@@ -1101,6 +1101,9 @@ impl f64x4 {
         const_f64_as_f64x4!(P8, 1.0 / 40320.0);
         const_f64_as_f64x4!(P9, 1.0 / 362880.0);
         const_f64_as_f64x4!(P10, 1.0 / 3628800.0);
+        const_f64_as_f64x4!(P11, 1.0 / 39916800.0);
+        const_f64_as_f64x4!(P12, 1.0 / 479001600.0);
+        const_f64_as_f64x4!(P13, 1.0 / 6227020800.0);
 
         // max_x = log2(f64::MAX) ≈ 1023.9999999999999
         // min_x = log2(f64::MIN_POSITIVE) - 52 ≈ -1022 - 52 = -1074
@@ -1122,9 +1125,9 @@ impl f64x4 {
         let scale = Self::vm_pow2n(excess);
 
         let fract = (self - round) * Self::LN_2;
-        let fract_partial_exp2 = polynomial_8!(fract, P2, P3, P4, P5, P6, P7, P8, P9, P10);
-        let fract2 = fract * fract;
-        let fract_exp2 = fract_partial_exp2.mul_add(fract2, fract) + Self::ONE;
+        let fract_exp2_m1 =
+            polynomial_13!(fract, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13);
+        let fract_exp2 = fract_exp2_m1 + Self::ONE;
 
         let n2 = Self::vm_pow2n(r_safe);
         let result = fract_exp2 * scale * n2;

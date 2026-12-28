@@ -110,6 +110,9 @@
 
 ### Fixed
 
+* [#471](https://github.com/Lokathor/wide/issues/471): Improve the precision of
+  `f64xN::exp2` from about 2000 to 2 ULPs
+
 * [#458](https://github.com/Lokathor/wide/issues/458): Fix handling of special
   inputs in `{simd-float}::powf_simd`, which was previously broken
 
