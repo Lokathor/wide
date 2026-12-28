@@ -287,9 +287,10 @@ impl i8x16 {
     /// 16-bit integers. Then this horizontally adds adjacent pairs, resulting in
     /// eight 16-bit integers.
     ///
-    /// This function does not handle [`i8::MIN`] in either vector, because some
-    /// targets have to negate elements, and `-i8::MIN` doesn't fit into an `i8`.
-    /// The result is unspecified for each pair that contains it.
+    /// Each output lane depends on four inputs: two adjacent lanes of `self` and
+    /// the same two lanes of `rhs`. If any of these four is [`i8::MIN`], that
+    /// output lane is unspecified, because some targets have to negate inputs and
+    /// `-i8::MIN` doesn't fit into an `i8`.
     #[inline]
     #[must_use]
     pub fn fast_dot(self, rhs: Self) -> i16x8 {
@@ -398,9 +399,10 @@ impl i8x32 {
     /// 16-bit integers. Then this horizontally adds adjacent pairs, resulting in
     /// sixteen 16-bit integers.
     ///
-    /// This function does not handle [`i8::MIN`] in either vector, because some
-    /// targets have to negate elements, and `-i8::MIN` doesn't fit into an `i8`.
-    /// The result is unspecified for each pair that contains it.
+    /// Each output lane depends on four inputs: two adjacent lanes of `self` and
+    /// the same two lanes of `rhs`. If any of these four is [`i8::MIN`], that
+    /// output lane is unspecified, because some targets have to negate inputs and
+    /// `-i8::MIN` doesn't fit into an `i8`.
     #[inline]
     #[must_use]
     pub fn fast_dot(self, rhs: Self) -> i16x16 {
@@ -417,9 +419,10 @@ impl i8x64 {
     /// 16-bit integers. Then this horizontally adds adjacent pairs, resulting in
     /// thirty-two 16-bit integers.
     ///
-    /// This function does not handle [`i8::MIN`] in either vector, because some
-    /// targets have to negate elements, and `-i8::MIN` doesn't fit into an `i8`.
-    /// The result is unspecified for each pair that contains it.
+    /// Each output lane depends on four inputs: two adjacent lanes of `self` and
+    /// the same two lanes of `rhs`. If any of these four is [`i8::MIN`], that
+    /// output lane is unspecified, because some targets have to negate inputs and
+    /// `-i8::MIN` doesn't fit into an `i8`.
     #[inline]
     #[must_use]
     pub fn fast_dot(self, rhs: Self) -> i16x32 {
