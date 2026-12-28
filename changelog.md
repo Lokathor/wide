@@ -135,6 +135,10 @@
 * [#425](https://github.com/Lokathor/wide/pull/425): Fix `ceil` returning the
   wrong sign of `0.0` on the non-SIMD fallback path
 
+* [#466](https://github.com/Lokathor/wide/pull/466): Fix shuffles of several
+  `u16x32` or `i16x32` returning wrong lanes with `avx512bw` but without
+  `avx512vl`
+
 ## 1.8.0
 
 * [#374](https://github.com/Lokathor/wide/pull/374): Bump the
