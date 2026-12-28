@@ -21,6 +21,9 @@
 * [#443](https://github.com/Lokathor/wide/pull/443): Add `shuffle_consts`
   function to `u64x4`, `i64x4`, `f64x4`
 
+* [#456](https://github.com/Lokathor/wide/pull/456): Add `shuffle_consts`
+  function to `u64x8`, `i64x8`, `f64x8`
+
 * [#461](https://github.com/Lokathor/wide/pull/461),
   [#463](https://github.com/Lokathor/wide/pull/463): Add SIMD integer functions
   `count_ones`, `count_zeros`

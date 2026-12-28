@@ -1031,31 +1031,38 @@ impl u64x2 {
         }
     }
 
-    /// Selects two lanes from the concatenation of `a` and `b`.
+    /// Selects two lanes from the concatenation of `a` and `b`, wrapping indices modulo four.
     #[cfg(any(test, not(target_feature = "avx2")))]
     #[inline]
     pub(crate) fn shuffle_consts_2<const I0: usize, const I1: usize>(a: Self, b: Self) -> Self {
-        const {
-            assert!(I0 < 4);
-            assert!(I1 < 4);
-        }
-
-        if const { I0 / 2 == I1 / 2 } {
-            let input = if const { I0 < 2 } { a } else { b };
+        if const { I0 % 4 / 2 == I1 % 4 / 2 } {
+            let input = if const { I0 % 4 < 2 } { a } else { b };
             return match const { (I0 % 2, I1 % 2) } {
                 (0, 0) => input.shuffle_consts::<0, 0>(),
                 (0, 1) => input.shuffle_consts::<0, 1>(),
                 (1, 0) => input.shuffle_consts::<1, 0>(),
-                _ => input.shuffle_consts::<1, 1>(),
+                (1, 1) => input.shuffle_consts::<1, 1>(),
+                (2.., _) | (_, 2..) => unreachable!(),
             };
         }
 
         pick! {
             if #[cfg(target_feature = "simd128")] {
-                Self(u64x2_shuffle::<I0, I1>(a.0, b.0))
+                Self(match const { (I0 % 4, I1 % 4) } {
+                    (0, 2) => u64x2_shuffle::<0, 2>(a.0, b.0),
+                    (0, 3) => u64x2_shuffle::<0, 3>(a.0, b.0),
+                    (1, 2) => u64x2_shuffle::<1, 2>(a.0, b.0),
+                    (1, 3) => u64x2_shuffle::<1, 3>(a.0, b.0),
+                    (2, 0) => u64x2_shuffle::<2, 0>(a.0, b.0),
+                    (2, 1) => u64x2_shuffle::<2, 1>(a.0, b.0),
+                    (3, 0) => u64x2_shuffle::<3, 0>(a.0, b.0),
+                    (3, 1) => u64x2_shuffle::<3, 1>(a.0, b.0),
+                    (0..2, 0..2) | (2..4, 2..4) => unreachable!("covered by the previous branch"),
+                    (4.., _) | (_, 4..) => unreachable!(),
+                })
             } else {
                 // Put the source of the first output lane first.
-                let (lo, hi) = if const { I0 < 2 } { (a, b) } else { (b, a) };
+                let (lo, hi) = if const { I0 % 4 < 2 } { (a, b) } else { (b, a) };
                 if const { I0 % 2 == 0 && I1 % 2 == 0 } {
                     lo.interleave_low(hi)
                 } else if const { I0 % 2 == 1 && I1 % 2 == 1 } {
@@ -1087,6 +1094,26 @@ impl u64x2 {
                     }
                 }
             }
+        }
+    }
+
+    /// Selects two lanes by index from the concatenation of four inputs.
+    #[cfg(any(test, all(not(target_feature = "avx2"), not(target_feature = "avx512f"))))]
+    #[inline]
+    pub(crate) fn shuffle_consts_4<const I0: usize, const I1: usize>(inputs: [Self; 4]) -> Self {
+        let first = inputs[const { I0 / 2 }];
+        let second = inputs[const { I1 / 2 }];
+
+        match const { (I0 / 2 == I1 / 2, I0 % 2, I1 % 2) } {
+            (true, 0, 0) => first.shuffle_consts_backend::<0, 0>(),
+            (true, 0, 1) => first,
+            (true, 1, 0) => first.shuffle_consts_backend::<1, 0>(),
+            (true, 1, 1) => first.shuffle_consts_backend::<1, 1>(),
+            (false, 0, 0) => Self::shuffle_consts_2::<0, 2>(first, second),
+            (false, 0, 1) => Self::shuffle_consts_2::<0, 3>(first, second),
+            (false, 1, 0) => Self::shuffle_consts_2::<1, 2>(first, second),
+            (false, 1, 1) => Self::shuffle_consts_2::<1, 3>(first, second),
+            (_, 2.., _) | (_, _, 2..) => unreachable!(),
         }
     }
 
@@ -1211,13 +1238,42 @@ mod tests {
             ($i0:literal, $($i1:literal),+) => {$(
                 assert_eq!(
                     u64x2::shuffle_consts_2::<$i0, $i1>(a, b),
-                    u64x2::from_array([lanes[$i0], lanes[$i1]])
+                    u64x2::from_array([lanes[$i0 % 4], lanes[$i1 % 4]]),
+                    "indices ({}, {})", $i0, $i1
                 );
             )+};
         }
-        permutations!(0, 0, 1, 2, 3);
-        permutations!(1, 0, 1, 2, 3);
-        permutations!(2, 0, 1, 2, 3);
-        permutations!(3, 0, 1, 2, 3);
+        permutations!(0, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(1, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(2, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(3, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(4, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(5, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(6, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(7, 0, 1, 2, 3, 4, 5, 6, 7);
+    }
+
+    #[test]
+    fn test_shuffle_consts_4() {
+        let lanes = [0x0123_4567_89ab_cdef, 1 << 63, u64::MAX, 0, 4, 5, 6, 7];
+        let inputs = core::array::from_fn(|i| u64x2::from_array([lanes[2 * i], lanes[2 * i + 1]]));
+
+        macro_rules! permutations {
+            ($i0:literal, $($i1:literal),+) => {$(
+                assert_eq!(
+                    u64x2::shuffle_consts_4::<$i0, $i1>(inputs),
+                    u64x2::from_array([lanes[$i0], lanes[$i1]]),
+                    "indices ({}, {})", $i0, $i1
+                );
+            )+};
+        }
+        permutations!(0, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(1, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(2, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(3, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(4, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(5, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(6, 0, 1, 2, 3, 4, 5, 6, 7);
+        permutations!(7, 0, 1, 2, 3, 4, 5, 6, 7);
     }
 }

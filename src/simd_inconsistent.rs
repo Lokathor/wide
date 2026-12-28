@@ -218,6 +218,32 @@ impl f64x4 {
 /// The following functionality exists only for [`f64x8`], or only for
 /// particular types inconsistently.
 impl f64x8 {
+    /// Returns a SIMD vector whose elements are selected from `self` using
+    /// constant indices.
+    ///
+    /// If an index is out of bounds, compilation fails.
+    ///
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    #[inline]
+    #[must_use]
+    pub fn shuffle_consts<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+    >(
+        self,
+    ) -> Self {
+        Self::from_bits(
+            self.to_bits()
+                .shuffle_consts::<I0, I1, I2, I3, I4, I5, I6, I7>(),
+        )
+    }
+
     /// Converts each element from [`i32`] to [`f64`].
     #[inline]
     pub fn from_i32x8(v: i32x8) -> Self {
@@ -690,6 +716,31 @@ impl i64x4 {
 /// The following functionality exists only for [`i64x8`], or only for
 /// particular types inconsistently.
 impl i64x8 {
+    /// Returns a SIMD vector whose elements are selected from `self` using
+    /// constant indices.
+    ///
+    /// If an index is out of bounds, compilation fails.
+    ///
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    #[inline]
+    #[must_use]
+    pub fn shuffle_consts<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+    >(
+        self,
+    ) -> Self {
+        self.cast_unsigned()
+            .shuffle_consts::<I0, I1, I2, I3, I4, I5, I6, I7>()
+            .cast_signed()
+    }
+
     /// Converts each element from [`i64`] to [`f64`].
     #[inline]
     #[must_use]
@@ -1054,6 +1105,40 @@ impl u64x4 {
 /// The following functionality exists only for [`u64x8`], or only for
 /// particular types inconsistently.
 impl u64x8 {
+    /// Returns a SIMD vector whose elements are selected from `self` using
+    /// constant indices.
+    ///
+    /// If an index is out of bounds, compilation fails.
+    ///
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    #[inline]
+    #[must_use]
+    pub fn shuffle_consts<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+    >(
+        self,
+    ) -> Self {
+        const {
+            assert!(I0 < 8);
+            assert!(I1 < 8);
+            assert!(I2 < 8);
+            assert!(I3 < 8);
+            assert!(I4 < 8);
+            assert!(I5 < 8);
+            assert!(I6 < 8);
+            assert!(I7 < 8);
+        }
+
+        self.shuffle_consts_backend::<I0, I1, I2, I3, I4, I5, I6, I7>()
+    }
+
     /// `self + ((a * b) mod 2^W)`, reading only the low `W` bits of each lane of
     /// `a` and `b`. `W` must be in `1..=64`.
     #[inline]
