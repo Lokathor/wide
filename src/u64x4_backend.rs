@@ -121,6 +121,12 @@ impl u64x4 {
           if #[cfg(target_feature="avx2")] {
             // use f64 move_mask since it is the same size as i64
             _mm256_movemask_pd(cast(self.0)) as u32
+          } else if #[cfg(target_feature="sse4.2")] {
+            // the top half of each lane has its sign. Without SSE4.2, LLVM turns
+            // the code for other targets into this shuffle by itself, but with
+            // SSE4.2 it adds comparisons that aren't needed
+            let tops = _mm_shuffle_ps::<0b11_01_11_01>(cast(self.0.lo), cast(self.0.hi));
+            _mm_movemask_ps(tops) as u32
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             // narrowing both halves of each lane leaves a mask of half the width
             cast::<_, u32x4>(i16x8::from_i32x8_truncate(cast(self))).to_bitmask()

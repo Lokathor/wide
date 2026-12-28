@@ -436,6 +436,18 @@ fn test_count_ones() {
 }
 
 #[test]
+fn test_count_zeros() {
+    for_simd_types!(|T: Integer, N| {
+        for value in fuzz_iter::<[T; N]>().chain([[0; N], [!0; N]]) {
+            let expected = SimdUnsigned::from_array(value.map(|v| v.count_zeros() as Unsigned));
+            let actual = Simd::from_array(value).count_zeros();
+
+            assert_eq!(actual, expected, dbg!(value));
+        }
+    });
+}
+
+#[test]
 fn test_from_big_truncate() {
     // `from_{big}_truncate` is inconsistently missing from types.
 

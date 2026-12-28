@@ -970,6 +970,66 @@ macro_rules! impl_simd_float {
         self + (HALF_NEXT_DOWN | (self & SIGN_MASK))
       }
 
+      /// Returns `-0.0` for each element that is an odd integer, and `0.0`
+      /// for every other element (including NaN and infinity).
+      ///
+      /// Every float at or above `2^MANTISSA_DIGITS` is even, so this does not
+      /// go through an integer conversion, which would saturate.
+      #[inline]
+      #[must_use]
+      pub(crate) fn odd_integer_sign(self) -> Self {
+        let half = self * Self::HALF;
+        let is_integer = self.simd_eq(self.trunc());
+        let is_odd = half.simd_ne(half.trunc());
+        (is_integer & is_odd) & Self::splat(-0.0)
+      }
+
+      /// Returns a mask of the lanes where the exponent `ee` calculated by
+      /// `powf_simd` (with `self` as the power) can be used.
+      ///
+      /// For powers at or above `2^(MANTISSA_DIGITS + 11)` the result for
+      /// every finite base rounds to `0.0`, `1.0` or infinity, even for the
+      /// floats closest to `1.0` (`|n * ln|x|| >= 2048`), so those lanes are
+      /// handled by `powf_simd_special_cases` instead.
+      #[inline]
+      #[must_use]
+      pub(crate) fn powf_simd_exponent_in_range(self, ee: Self) -> Self {
+        const BIG_N: $Simd = $Simd::splat((1u128 << (<$T>::MANTISSA_DIGITS + 11)) as $T);
+        ee.is_finite() & self.abs().simd_lt(BIG_N)
+      }
+
+      /// Completes `powf_simd` for lanes the polynomial path does not handle:
+      /// NaN, infinite inputs, and exponents so large that the exponent
+      /// calculation overflowed or lost all precision (`e_finite` is false).
+      ///
+      /// `z` is the result of the polynomial path. The special cases follow
+      #[doc = concat!("[`", stringify!($T), "::powf`].")]
+      #[inline]
+      #[must_use]
+      pub(crate) fn powf_simd_special_cases(self, n: Self, z: Self, e_finite: Self) -> Self {
+        let x_abs = self.abs();
+        let n_negative = n.simd_lt(Self::ZERO);
+
+        // `n` is infinite or large enough that the result is `0.0`, `1.0` or
+        // infinity. Such large values are always even integers.
+        let big_n_result = x_abs.simd_eq(Self::ONE).select(
+          Self::ONE,
+          Self::INFINITY & (x_abs.simd_gt(Self::ONE) ^ n_negative),
+        );
+        let z = (n.is_finite() & e_finite).select(z, big_n_result);
+
+        // `self` is infinite. The result is negative only for `-inf` and an
+        // odd integer `n`.
+        let inf_result = (Self::INFINITY & !n_negative) | (self & n.odd_integer_sign());
+        let z = self.is_infinite().select(inf_result, z);
+
+        // NaN in either input propagates, except for the two cases below.
+        let z = z | self.is_nan() | n.is_nan();
+
+        // `x.powf(0.0)` and `1.0.powf(n)` are `1.0`, even for NaN.
+        (n.simd_eq(Self::ZERO) | self.simd_eq(Self::ONE)).select(Self::ONE, z)
+      }
+
       /// Completes `round` for backends that truncate through an integer
       /// conversion, which only works for small values.
       ///

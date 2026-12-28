@@ -24,8 +24,9 @@
 * [#456](https://github.com/Lokathor/wide/pull/456): Add `shuffle_consts`
   function to `u64x8`, `i64x8`, `f64x8`
 
-* [#461](https://github.com/Lokathor/wide/pull/461): Add SIMD integer function
-  `count_ones`
+* [#461](https://github.com/Lokathor/wide/pull/461),
+  [#463](https://github.com/Lokathor/wide/pull/463): Add SIMD integer functions
+  `count_ones`, `count_zeros`
 
 * [#413](https://github.com/Lokathor/wide/pull/413): Add the Nightly-only
   `nightly_wasm64` cargo feature to support `wasm64` with `simd128`
@@ -59,6 +60,9 @@
   `simd128` for `u16x16`, `u16x32`, `u32x8`, `u32x16`, `u64x4`, `u64x8` and the
   float types built on them
 
+* [#464](https://github.com/Lokathor/wide/pull/464): Speed up `to_bitmask` on
+  x86 for `u16x32`, `i16x32` and for types with four or eight 64-bit lanes
+
 * [#449](https://github.com/Lokathor/wide/pull/449): Speed up `reduce_max` and
   `reduce_min` on `simd128` for 16-bit and 32-bit integer vectors
 
@@ -70,7 +74,8 @@
   `max`, `clamp`, `saturating_add` and `saturating_sub`, on `simd128` for
   `u64x*`
 
-* [#450](https://github.com/Lokathor/wide/pull/450): Speed up `saturating_mul`
+* [#450](https://github.com/Lokathor/wide/pull/450),
+  [#465](https://github.com/Lokathor/wide/pull/465): Speed up `saturating_mul`
   for 8-bit and 16-bit integer vectors on x86, `aarch64` NEON and `simd128`,
   other 8-bit, 16-bit and 32-bit multiplications on x86, and other 8-bit ones
   on `simd128`
@@ -104,6 +109,9 @@
 
 ### Fixed
 
+* [#458](https://github.com/Lokathor/wide/issues/458): Fix handling of special
+  inputs in `{simd-float}::powf_simd`, which was previously broken
+
 * [#438](https://github.com/Lokathor/wide/issues/438): Fix inexact range
   reduction shared by `sin`, `cos`, `sin_cos` and `tan` on targets without fused
   multiply-add. For large finite inputs, `f32x*` sine and cosine could return
@@ -132,6 +140,10 @@
 
 * [#425](https://github.com/Lokathor/wide/pull/425): Fix `ceil` returning the
   wrong sign of `0.0` on the non-SIMD fallback path
+
+* [#466](https://github.com/Lokathor/wide/pull/466): Fix shuffles of several
+  `u16x32` or `i16x32` returning wrong lanes with `avx512bw` but without
+  `avx512vl`
 
 ## 1.8.0
 

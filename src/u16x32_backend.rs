@@ -145,6 +145,11 @@ impl u16x32 {
           if #[cfg(target_feature="avx512bw")] {
             // use f16 move_mask since it is the same size as i16
             _mm512_movepi16_mask(self.0) as u32
+          } else if #[cfg(target_feature="avx2")] {
+            // narrowing keeps the sign of each lane, but works on 128-bit halves,
+            // so its result has the middle two quarters swapped
+            let bytes = _mm256_packs_epi16(self.0.lo.0, self.0.hi.0);
+            _mm256_movemask_epi8(_mm256_permute4x64_epi64::<0b11_01_10_00>(bytes)) as u32
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             let halves: [i16x16; 2] = cast(self);
             cast::<_, u8x32>(halves.map(i8x16::from_i16x16_truncate)).to_bitmask()
@@ -274,7 +279,7 @@ impl u16x32 {
     #[inline]
     pub(crate) fn shuffle_zeroing_2_backend(inputs: [Self; 2], indices: u16x32) -> u16x32 {
         pick! {
-          if #[cfg(all(target_feature = "avx512bw", target_feature = "avx512vl"))] {
+          if #[cfg(target_feature = "avx512bw")] {
             inputs.shuffle(indices) & indices.simd_lt(64)
           } else {
             inputs.shuffle(indices)

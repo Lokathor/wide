@@ -151,14 +151,8 @@ impl f64x8 {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             _mm512_movepi64_mask(_mm512_castpd_si512(self.0)) as u32
-          } else if #[cfg(any(
-            all(target_feature = "neon", target_arch = "aarch64"),
-            target_feature="simd128",
-          ))] {
-            cast::<f64x8, u64x8>(self).to_bitmask()
           } else {
-            let [self_lo, self_hi] = cast::<f64x8, [f64x4; 2]>(self);
-            (self_hi.to_bitmask() << 4) | self_lo.to_bitmask()
+            cast::<f64x8, u64x8>(self).to_bitmask()
           }
         }
     }
@@ -1023,7 +1017,7 @@ impl f64x8 {
             // Y into an integer
             let yi = n.simd_eq(n.round_ties_even());
             // Is y odd? If yes flip the sign of the result.
-            let y_odd = cast::<i64x8, f64x8>(n.round_int() << 63);
+            let y_odd = n.odd_integer_sign();
 
             let z1 = yi.select(
                 z | y_odd,
@@ -1036,14 +1030,14 @@ impl f64x8 {
 
         let x_finite = self.is_finite();
         let y_finite = n.is_finite();
-        let e_finite = ee.is_finite();
+        let e_finite = n.powf_simd_exponent_in_range(ee);
 
         if (x_finite & y_finite & (e_finite | x_zero)).all() {
             return z;
         }
         cold_path();
 
-        (self.is_nan() | n.is_nan()).select(self + n, z)
+        self.powf_simd_special_cases(n, z, e_finite)
     }
 
     #[inline]

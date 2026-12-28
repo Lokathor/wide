@@ -1188,10 +1188,14 @@ impl u16x8 {
 
             Self(vqmovn_high_u32(vqmovn_u32(low.0), high.0))
           } else if #[cfg(target_feature="simd128")] {
-            let [low, high] = cast::<u32x8, [u32x4; 2]>(self.widening_mul(rhs));
-            let max = u32x4::splat(0xffff);
+            // Narrowing saturates, but reads products from 2^31 up as negative.
+            // `abs` makes them positive and leaves them above 65535. It can't do
+            // that for 2^31 itself, but no two lanes have that product, because a
+            // lane is divisible by 2^15 at most.
+            let products = cast::<u32x8, i32x8>(self.widening_mul(rhs)).abs();
+            let [low, high] = cast::<i32x8, [i32x4; 2]>(products);
 
-            Self(u16x8_narrow_i32x4(low.min(max).0, high.min(max).0))
+            Self(u16x8_narrow_i32x4(low.0, high.0))
           } else {
             let (low, high) = self.mul_keep_low_high(rhs);
             low | high.simd_ne(Self::ZERO)

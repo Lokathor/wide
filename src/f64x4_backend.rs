@@ -126,13 +126,8 @@ impl f64x4 {
         pick! {
           if #[cfg(target_feature="avx")] {
             _mm256_movemask_pd(self.0) as u32
-          } else if #[cfg(any(
-            all(target_feature = "neon", target_arch = "aarch64"),
-            target_feature="simd128",
-          ))] {
-            cast::<f64x4, u64x4>(self).to_bitmask()
           } else {
-            (self.0.hi.to_bitmask() << 2) | self.0.lo.to_bitmask()
+            cast::<f64x4, u64x4>(self).to_bitmask()
           }
         }
     }
@@ -1006,7 +1001,7 @@ impl f64x4 {
             // Y into an integer
             let yi = n.simd_eq(n.round_ties_even());
             // Is y odd? If yes flip the sign of the result.
-            let y_odd = cast::<i64x4, f64x4>(n.round_int() << 63);
+            let y_odd = n.odd_integer_sign();
 
             let z1 = yi.select(
                 z | y_odd,
@@ -1019,14 +1014,14 @@ impl f64x4 {
 
         let x_finite = self.is_finite();
         let y_finite = n.is_finite();
-        let e_finite = ee.is_finite();
+        let e_finite = n.powf_simd_exponent_in_range(ee);
 
         if (x_finite & y_finite & (e_finite | x_zero)).all() {
             return z;
         }
         cold_path();
 
-        (self.is_nan() | n.is_nan()).select(self + n, z)
+        self.powf_simd_special_cases(n, z, e_finite)
     }
 
     #[inline]

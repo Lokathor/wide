@@ -1430,16 +1430,26 @@ impl u8x16 {
             let [low, high] = cast::<u16x16, [u16x8; 2]>(self.widening_mul(rhs));
 
             Self(vqmovn_high_u16(vqmovn_u16(low.0), high.0))
-          } else if #[cfg(all(target_feature="avx2", not(target_feature="avx512bw")))] {
-            let [low, high] = cast::<u16x16, [u16x8; 2]>(self.widening_mul(rhs));
-            let max = u16x8::splat(0xff);
+          } else if #[cfg(all(target_feature="avx512bw", target_feature="avx512vl"))] {
+            Self(_mm256_cvtusepi16_epi8(self.widening_mul(rhs).0))
+          } else if #[cfg(any(target_feature="ssse3", target_feature="simd128"))] {
+            // Narrowing saturates, but reads products from 32768 up as negative.
+            // `abs` makes them positive and leaves them above 255. It can't do
+            // that for 32768 itself, but no two bytes have that product: it's
+            // 2^15, and a byte is divisible by 2^7 at most.
+            let products = cast::<u16x16, i16x16>(self.widening_mul(rhs)).abs();
+            let [low, high] = cast::<i16x16, [i16x8; 2]>(products);
 
-            Self(_mm_packus_epi16(low.min(max).0, high.min(max).0))
-          } else if #[cfg(target_feature="simd128")] {
-            let [low, high] = cast::<u16x16, [u16x8; 2]>(self.widening_mul(rhs));
-            let max = u16x8::splat(0xff);
+            Self::narrow_i16x8(low, high)
+          } else if #[cfg(target_feature="sse2")] {
+            // Narrowing saturates, but reads products from 32768 up as negative.
+            // Such products need both inputs to be at least 128, and even 128 * 128
+            // is above 255, so the result is 255 for all such inputs. Checking the
+            // inputs is faster than `abs`, which has no instruction before SSSE3.
+            let [low, high] = cast::<u16x16, [i16x8; 2]>(self.widening_mul(rhs));
+            let both_large = cast::<u8x16, i8x16>(self & rhs).is_negative();
 
-            Self(u8x16_narrow_i16x8(low.min(max).0, high.min(max).0))
+            Self::narrow_i16x8(low, high) | cast::<i8x16, u8x16>(both_large)
           } else {
             let (low, high) = self.mul_keep_low_high(rhs);
             low | high.simd_ne(Self::ZERO)
@@ -1589,7 +1599,9 @@ impl u8x16 {
     #[inline]
     pub(crate) fn mul_keep_high_backend(self, rhs: Self) -> Self {
         pick! {
-          if #[cfg(any(target_feature="sse2", target_feature="simd128"))] {
+          if #[cfg(any(target_feature="avx512bw", all(target_feature="sse2", not(target_feature="avx2"))))] {
+            self.mul_even_odd_high(rhs)
+          } else if #[cfg(any(target_feature="avx2", target_feature="simd128"))] {
             self.mul_keep_low_high(rhs).1
           } else if #[cfg(all(target_feature="neon", target_arch="aarch64"))] {
             let low_wide_mul = vreinterpretq_u8_u16(
@@ -1712,6 +1724,15 @@ impl_unsigned_mul_even_odd!(
     u8x16,
     u16x8,
     cfg(all(target_feature = "sse2", not(target_feature = "avx2")))
+);
+
+impl_unsigned_mul_even_odd_high!(
+    u8x16,
+    u16x8,
+    cfg(any(
+        target_feature = "avx512bw",
+        all(target_feature = "sse2", not(target_feature = "avx2")),
+    ))
 );
 
 #[cfg(all(target_feature = "avx2", not(target_feature = "avx512bw")))]

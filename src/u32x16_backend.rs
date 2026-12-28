@@ -147,6 +147,17 @@ impl u32x16 {
         pick! {
           if #[cfg(target_feature="avx512dq")] {
             _mm512_movepi32_mask(self.0) as u32
+          } else if #[cfg(target_feature="avx2")] {
+            // narrowing keeps the sign of each lane, but works on 128-bit halves,
+            // so its result has the middle two quarters swapped
+            let [lo, hi]: [__m256i; 2] = cast(self);
+            let [lo, hi]: [__m128i; 2] = cast(_mm256_packs_epi32(lo, hi));
+            let bytes = _mm_shuffle_epi32::<0b11_01_10_00>(_mm_packs_epi16(lo, hi));
+            _mm_movemask_epi8(bytes) as u32
+          } else if #[cfg(target_feature="sse2")] {
+            // narrowing keeps the sign of each lane
+            let halves: [i32x8; 2] = cast(self);
+            cast::<_, u16x16>(halves.map(i16x8::from_i32x8_saturate)).to_bitmask()
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
             let halves: [i32x8; 2] = cast(self);
             cast::<_, u16x16>(halves.map(i16x8::from_i32x8_truncate)).to_bitmask()
@@ -158,7 +169,8 @@ impl u32x16 {
             let hi = i8x16_narrow_i16x8(hi.lo.0, hi.hi.0);
             i8x16_bitmask(i8x16_narrow_i16x8(lo, hi)) as u32
           } else {
-            f32x16::to_bitmask(cast(self))
+            let [lo, hi]: [u32x8; 2] = cast(self);
+            lo.to_bitmask() | (hi.to_bitmask() << 8)
           }
         }
     }
