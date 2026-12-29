@@ -904,9 +904,11 @@ impl i8x16 {
             even + odd
           } else if #[cfg(target_feature="relaxed-simd")] {
             // The second operand must not be negative, so move the signs of `self`
-            // to `rhs`. Don't compare with `simd_lt` for this: LLVM replaces it with a
-            // shift, which x86 doesn't have for bytes.
-            let positive = self.simd_gt(Self::ZERO);
+            // to `rhs`. Don't use `is_negative` for this: x86 has no arithmetic shift
+            // for bytes, and Wasmtime needs five instructions for it. Setting the
+            // lowest bit makes zero positive, so LLVM can remove this step where it
+            // knows that `self` isn't negative.
+            let positive = (self | Self::ONE).simd_gt(Self::ZERO);
             let rhs = positive - (rhs ^ positive);
 
             i16x8(i16x8_relaxed_dot_i8x16_i7x16(rhs.0, self.unsigned_abs().0))
