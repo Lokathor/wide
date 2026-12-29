@@ -390,6 +390,22 @@ safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl i8x32 {
     #[inline]
+    pub(crate) fn dot_backend(self, rhs: Self) -> i16x16 {
+        pick! {
+          if #[cfg(target_feature="avx2")] {
+            // `fast_dot` handles any `rhs` where `self` isn't negative. The sign bit
+            // stands for -128, but `pmaddubsw` reads it as 128.
+            (self & Self::MAX).fast_dot(rhs) - i16x16(_mm256_maddubs_epi16((self & Self::MIN).0, rhs.0))
+          } else {
+            let [self_a, self_b] = cast::<i8x32, [i8x16; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i8x32, [i8x16; 2]>(rhs);
+
+            cast([self_a.dot(rhs_a), self_b.dot(rhs_b)])
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn fast_dot_backend(self, rhs: Self) -> i16x16 {
         pick! {
           if #[cfg(target_feature="avx2")] {

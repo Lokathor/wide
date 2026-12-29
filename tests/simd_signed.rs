@@ -324,6 +324,37 @@ fn test_dot() {
 }
 
 #[test]
+fn test_dot_i8() {
+    macro_rules! test {
+        ($Simd:ident, $N:literal, $Output:ident) => {
+            let test = |a: [i8; $N], b: [i8; $N]| {
+                let product = |i: usize| i16::from(a[i]) * i16::from(b[i]);
+                let expected = $Output::from_array(std::array::from_fn(|i| {
+                    product(2 * i).wrapping_add(product(2 * i + 1))
+                }));
+                let actual = $Simd::from_array(a).dot($Simd::from_array(b));
+
+                assert_eq!(actual, expected, dbg!(a, b));
+            };
+
+            for a in [i8::MIN, -1, 1, i8::MAX] {
+                for b in [i8::MIN, -1, 1, i8::MAX] {
+                    test([a; $N], [b; $N]);
+                }
+            }
+
+            for (a, b) in fuzz_iter::<([i8; $N], [i8; $N])>() {
+                test(a, b);
+            }
+        };
+    }
+
+    test!(i8x16, 16, i16x8);
+    test!(i8x32, 32, i16x16);
+    test!(i8x64, 64, i16x32);
+}
+
+#[test]
 fn test_fast_dot() {
     // `fast_dot` only exists for `i8`.
     macro_rules! test {

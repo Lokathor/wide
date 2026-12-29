@@ -34,6 +34,9 @@
 * [#460](https://github.com/Lokathor/wide/pull/460): Add `fast_dot` function to
   `i8x16`, `i8x32`, `i8x64`
 
+* [#474](https://github.com/Lokathor/wide/pull/474): Add `dot` function to
+  `i8x16`, `i8x32`, `i8x64`
+
 * [#413](https://github.com/Lokathor/wide/pull/413): Add the Nightly-only
   `nightly_wasm64` cargo feature to support `wasm64` with `simd128`
 
