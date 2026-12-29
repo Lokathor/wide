@@ -339,10 +339,28 @@ impl i8x16 {
     /// 16-bit integers. Then this horizontally adds adjacent pairs, resulting in
     /// eight 16-bit integers.
     ///
+    /// The sum only overflows, and wraps to [`i16::MIN`], if all four integers
+    /// of a pair of products are [`i8::MIN`].
+    ///
+    /// [`fast_dot`] is faster on some targets, for example for multiplying a
+    /// vector by itself, but doesn't handle [`i8::MIN`].
+    ///
+    /// [`fast_dot`]: Self::fast_dot
+    #[inline]
+    #[must_use]
+    pub fn dot(self, rhs: Self) -> i16x8 {
+        self.dot_backend(rhs)
+    }
+
+    /// Partially computes the dot product, like [`dot`], but without handling
+    /// [`i8::MIN`].
+    ///
     /// Each output lane depends on four inputs: two adjacent lanes of `self` and
     /// the same two lanes of `rhs`. If any of these four is [`i8::MIN`], that
     /// output lane is unspecified, because some targets have to negate inputs and
     /// `-i8::MIN` doesn't fit into an `i8`.
+    ///
+    /// [`dot`]: Self::dot
     #[inline]
     #[must_use]
     pub fn fast_dot(self, rhs: Self) -> i16x8 {
@@ -451,10 +469,28 @@ impl i8x32 {
     /// 16-bit integers. Then this horizontally adds adjacent pairs, resulting in
     /// sixteen 16-bit integers.
     ///
+    /// The sum only overflows, and wraps to [`i16::MIN`], if all four integers
+    /// of a pair of products are [`i8::MIN`].
+    ///
+    /// [`fast_dot`] is faster on some targets, for example for multiplying a
+    /// vector by itself, but doesn't handle [`i8::MIN`].
+    ///
+    /// [`fast_dot`]: Self::fast_dot
+    #[inline]
+    #[must_use]
+    pub fn dot(self, rhs: Self) -> i16x16 {
+        self.dot_backend(rhs)
+    }
+
+    /// Partially computes the dot product, like [`dot`], but without handling
+    /// [`i8::MIN`].
+    ///
     /// Each output lane depends on four inputs: two adjacent lanes of `self` and
     /// the same two lanes of `rhs`. If any of these four is [`i8::MIN`], that
     /// output lane is unspecified, because some targets have to negate inputs and
     /// `-i8::MIN` doesn't fit into an `i8`.
+    ///
+    /// [`dot`]: Self::dot
     #[inline]
     #[must_use]
     pub fn fast_dot(self, rhs: Self) -> i16x16 {
@@ -471,10 +507,28 @@ impl i8x64 {
     /// 16-bit integers. Then this horizontally adds adjacent pairs, resulting in
     /// thirty-two 16-bit integers.
     ///
+    /// The sum only overflows, and wraps to [`i16::MIN`], if all four integers
+    /// of a pair of products are [`i8::MIN`].
+    ///
+    /// [`fast_dot`] is faster on some targets, for example for multiplying a
+    /// vector by itself, but doesn't handle [`i8::MIN`].
+    ///
+    /// [`fast_dot`]: Self::fast_dot
+    #[inline]
+    #[must_use]
+    pub fn dot(self, rhs: Self) -> i16x32 {
+        self.dot_backend(rhs)
+    }
+
+    /// Partially computes the dot product, like [`dot`], but without handling
+    /// [`i8::MIN`].
+    ///
     /// Each output lane depends on four inputs: two adjacent lanes of `self` and
     /// the same two lanes of `rhs`. If any of these four is [`i8::MIN`], that
     /// output lane is unspecified, because some targets have to negate inputs and
     /// `-i8::MIN` doesn't fit into an `i8`.
+    ///
+    /// [`dot`]: Self::dot
     #[inline]
     #[must_use]
     pub fn fast_dot(self, rhs: Self) -> i16x32 {
