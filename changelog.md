@@ -59,6 +59,9 @@
   [#454](https://github.com/Lokathor/wide/pull/454): Speed up `transpose` for
   nearly all types and targets
 
+* [#472](https://github.com/Lokathor/wide/pull/472): Speed up `shuffle_consts` on
+  AVX2 and AVX-512 for types with four or eight 64-bit lanes
+
 * [#419](https://github.com/Lokathor/wide/pull/419): Speed up `to_bitmask` on
   `simd128` for `u16x16`, `u16x32`, `u32x8`, `u32x16`, `u64x4`, `u64x8` and the
   float types built on them
