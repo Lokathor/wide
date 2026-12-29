@@ -485,6 +485,31 @@ impl i8x64 {
 /// The following functionality exists only for [`i16x8`], or only for
 /// particular types inconsistently.
 impl i16x8 {
+    /// Returns a SIMD vector whose elements are selected from `self` using
+    /// constant indices.
+    ///
+    /// If an index is out of bounds, compilation fails.
+    ///
+    /// Equivalent to `[self[I0], self[I1], ..., self[I7]]`.
+    #[inline]
+    #[must_use]
+    pub fn shuffle_consts<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+    >(
+        self,
+    ) -> Self {
+        self.cast_unsigned()
+            .shuffle_consts::<I0, I1, I2, I3, I4, I5, I6, I7>()
+            .cast_signed()
+    }
+
     /// Converts the lower eight elements of `u` from [`u8`] to [`i16`], dropping
     /// the higher eight elements.
     #[inline]
@@ -987,6 +1012,40 @@ impl u8x32 {
 /// The following functionality exists only for [`u16x8`], or only for
 /// particular types inconsistently.
 impl u16x8 {
+    /// Returns a SIMD vector whose elements are selected from `self` using
+    /// constant indices.
+    ///
+    /// If an index is out of bounds, compilation fails.
+    ///
+    /// Equivalent to `[self[I0], self[I1], ..., self[I7]]`.
+    #[inline]
+    #[must_use]
+    pub fn shuffle_consts<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+    >(
+        self,
+    ) -> Self {
+        const {
+            assert!(I0 < 8);
+            assert!(I1 < 8);
+            assert!(I2 < 8);
+            assert!(I3 < 8);
+            assert!(I4 < 8);
+            assert!(I5 < 8);
+            assert!(I6 < 8);
+            assert!(I7 < 8);
+        }
+
+        self.shuffle_consts_backend::<I0, I1, I2, I3, I4, I5, I6, I7>()
+    }
+
     /// Converts the lower eight elements of `u` from [`u8`] to [`u16`], dropping
     /// the higher eight elements.
     #[inline]
