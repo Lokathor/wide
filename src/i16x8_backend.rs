@@ -652,44 +652,12 @@ safe_target_feature! {
 impl i16x8 {
     #[inline]
     pub(crate) fn from_u8x16_low_backend(u: u8x16) -> Self {
-        pick! {
-          if #[cfg(target_feature="sse2")] {
-            Self(_mm_unpacklo_epi8(u.0, __m128i::zeroed()))
-          } else {
-            let u_arr: [u8; 16] = cast(u);
-            cast([
-              u_arr[0] as u16 as i16,
-              u_arr[1] as u16 as i16,
-              u_arr[2] as u16 as i16,
-              u_arr[3] as u16 as i16,
-              u_arr[4] as u16 as i16,
-              u_arr[5] as u16 as i16,
-              u_arr[6] as u16 as i16,
-              u_arr[7] as u16 as i16,
-            ])
-          }
-        }
+        u16x8::from_u8x16_low(u).cast_signed()
     }
 
     #[inline]
     pub(crate) fn from_u8x16_high_backend(u: u8x16) -> Self {
-        pick! {
-          if #[cfg(target_feature="sse2")] {
-            Self(_mm_unpackhi_epi8(u.0, __m128i::zeroed()))
-          } else {
-            let u_arr: [u8; 16] = cast(u);
-            cast([
-              u_arr[8] as u16 as i16,
-              u_arr[9] as u16 as i16,
-              u_arr[10] as u16 as i16,
-              u_arr[11] as u16 as i16,
-              u_arr[12] as u16 as i16,
-              u_arr[13] as u16 as i16,
-              u_arr[14] as u16 as i16,
-              u_arr[15] as u16 as i16,
-            ])
-          }
-        }
+        u16x8::from_u8x16_high(u).cast_signed()
     }
 
     #[inline]

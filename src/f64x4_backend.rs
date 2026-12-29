@@ -480,8 +480,7 @@ impl f64x4 {
               | 0x80 // SNaN
             }>(self.0))))
           } else {
-            Self::from_bits(self.to_bits() | Self::SIGN_MANTISSA_MASK)
-              .simd_lt(Self::from_bits(Self::SIGN_MANTISSA_MASK))
+            self.generic_is_normal()
           }
         }
     }

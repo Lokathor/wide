@@ -20,7 +20,6 @@ macro_rules! impl_simd_float {
       UnsignedT = $UnsignedT:ident,
       UnsignedSimd = $UnsignedSimd:ident,
       EXPONENT_MASK = $EXPONENT_MASK:expr,
-      MANTISSA_MASK = $MANTISSA_MASK:expr,
   ) => {
     impl_unary_operator!(
       $Simd,
@@ -448,9 +447,6 @@ macro_rules! impl_simd_float {
       #[doc = concat!("[the full circle constant (τ)]: core::", stringify!($T), "::consts::TAU")]
       pub const TAU: Self = Self::splat(core::$T::consts::TAU);
 
-      pub(crate) const SIGN_MANTISSA_MASK: $UnsignedSimd
-        = $UnsignedSimd::splat($MANTISSA_MASK | $T::to_bits(-0.0));
-
       /// Returns a [mask] that checks if each element is NaN.
       ///
       /// [mask]: crate#masks
@@ -497,6 +493,19 @@ macro_rules! impl_simd_float {
       #[must_use]
       pub fn is_normal(self) -> Self {
         self.is_normal_backend()
+      }
+
+      /// Implements `is_normal` for targets that have no instruction for it.
+      #[cfg(not(all(target_feature = "avx512dq", target_feature = "avx512vl")))]
+      #[inline]
+      #[must_use]
+      pub(crate) fn generic_is_normal(self) -> Self {
+        // Once all sign and mantissa bits are set, only the exponents differ.
+        // Zeros and subnormals have an exponent of zero, so they are equal to
+        // `sign_and_mantissa`. Normal numbers have a bigger one and are negative,
+        // so they are less than it. Infinities and NaNs are NaN.
+        let sign_and_mantissa = !Self::INFINITY;
+        (self | sign_and_mantissa).simd_lt(sign_and_mantissa)
       }
 
       /// Returns a [mask] that checks if each element has a positive sign,
@@ -1747,7 +1756,6 @@ impl_simd_float!(
     UnsignedT = u32,
     UnsignedSimd = u32x4,
     EXPONENT_MASK = 0x7f80_0000,
-    MANTISSA_MASK = 0x007f_ffff,
 );
 impl_simd_float!(
     T = f32,
@@ -1756,7 +1764,6 @@ impl_simd_float!(
     UnsignedT = u32,
     UnsignedSimd = u32x8,
     EXPONENT_MASK = 0x7f80_0000,
-    MANTISSA_MASK = 0x007f_ffff,
 );
 impl_simd_float!(
     T = f32,
@@ -1765,7 +1772,6 @@ impl_simd_float!(
     UnsignedT = u32,
     UnsignedSimd = u32x16,
     EXPONENT_MASK = 0x7f80_0000,
-    MANTISSA_MASK = 0x007f_ffff,
 );
 impl_simd_float!(
     T = f64,
@@ -1774,7 +1780,6 @@ impl_simd_float!(
     UnsignedT = u64,
     UnsignedSimd = u64x2,
     EXPONENT_MASK = 0x7ff0_0000_0000_0000,
-    MANTISSA_MASK = 0x000f_ffff_ffff_ffff,
 );
 impl_simd_float!(
     T = f64,
@@ -1783,7 +1788,6 @@ impl_simd_float!(
     UnsignedT = u64,
     UnsignedSimd = u64x4,
     EXPONENT_MASK = 0x7ff0_0000_0000_0000,
-    MANTISSA_MASK = 0x000f_ffff_ffff_ffff,
 );
 impl_simd_float!(
     T = f64,
@@ -1792,5 +1796,4 @@ impl_simd_float!(
     UnsignedT = u64,
     UnsignedSimd = u64x8,
     EXPONENT_MASK = 0x7ff0_0000_0000_0000,
-    MANTISSA_MASK = 0x000f_ffff_ffff_ffff,
 );
