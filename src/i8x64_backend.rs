@@ -355,4 +355,26 @@ impl i8x64 {
 }
 }
 
+safe_target_feature! {
+// Internal helpers and backend of inconsistent functions.
+impl i8x64 {
+    #[inline]
+    pub(crate) fn fast_dot_backend(self, rhs: Self) -> i16x32 {
+        pick! {
+          if #[cfg(target_feature="avx512bw")] {
+            let (unsigned, signed) = self.move_signs(rhs);
+
+            i16x32(_mm512_maddubs_epi16(unsigned.0, signed.0))
+          } else {
+            let [self_a, self_b] = cast::<i8x64, [i8x32; 2]>(self);
+            let [rhs_a, rhs_b] = cast::<i8x64, [i8x32; 2]>(rhs);
+
+            cast([self_a.fast_dot(rhs_a), self_b.fast_dot(rhs_b)])
+          }
+        }
+    }
+}
+}
+
+impl_move_signs!(i8x64, u8x64, cfg(target_feature = "avx512bw"));
 impl_signed_mul_even_odd!(i8x64, i16x32, cfg(target_feature = "avx512bw"));

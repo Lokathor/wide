@@ -1113,6 +1113,37 @@ macro_rules! impl_signed_mul_even_odd {
     };
 }
 
+/// Implements `move_signs` for a signed 8-bit type. It returns two vectors with
+/// the same products as `self` and `rhs`, but without a negative lane in the
+/// first one, for the dot product instructions that read one vector as unsigned.
+macro_rules! impl_move_signs {
+    ($Simd:ident, $Unsigned:ident, $cfg:meta) => {
+        #[$cfg]
+        impl $Simd {
+            #[inline]
+            fn move_signs(self, rhs: Self) -> ($Unsigned, Self) {
+                // Don't use `psignb` for this: LLVM can't remove it where it knows
+                // that `self` isn't negative.
+                let negative = self.is_negative();
+
+                pick! {
+                  if #[cfg(target_feature="sse4.1")] {
+                    // LLVM turns this into the fastest code for each target, and
+                    // into a blend of two constants if `rhs` is constant.
+                    (self.unsigned_abs(), negative.select(-rhs, rhs))
+                  } else {
+                    // SSSE3 has no blend instruction, so `select` consists of bit
+                    // operations. LLVM doesn't recognize them as a conditional
+                    // negation if `rhs` comes straight from memory, so write the
+                    // fastest code for it by hand instead.
+                    (self.unsigned_abs(), (rhs ^ negative) - negative)
+                  }
+                }
+            }
+        }
+    };
+}
+
 /// Implements `mul_even_odd` for an unsigned 8-bit type, like
 /// `impl_signed_mul_even_odd!`, and `join_even_odd`, which splits such products
 /// of either signedness into their low and high bytes, in the order of the
