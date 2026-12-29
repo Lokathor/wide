@@ -1378,9 +1378,10 @@ impl u16x8 {
             return self;
         }
 
-        #[cfg(any(
-            all(target_feature = "sse2", target_feature = "ssse3"),
-            all(target_feature = "neon", target_arch = "aarch64", target_endian = "little"),
+        #[cfg(all(
+            target_feature = "neon",
+            target_arch = "aarch64",
+            target_endian = "little",
         ))]
         let byte_indices = const {
             let lanes = [I0, I1, I2, I3, I4, I5, I6, I7];
@@ -1395,90 +1396,12 @@ impl u16x8 {
         };
 
         pick! {
-          if #[cfg(target_feature = "sse2")] {
-            // As in u32x4, asm accepts a computed immediate on stable Rust.
-            macro_rules! shuffle_immediate {
-              ($instruction:literal, $value:ident, $immediate:expr) => {
-                // SAFETY: SSE2 guarantees pshufd, pshuflw, and pshufhw. AVX guarantees
-                // their VEX forms. The instruction only reads and writes registers.
-                unsafe {
-                  #[cfg(not(target_feature = "avx"))]
-                  core::arch::asm!(
-                    concat!($instruction, " {value}, {value}, {immediate}"),
-                    value = inout(xmm_reg) $value,
-                    immediate = const $immediate,
-                    options(pure, nomem, nostack, preserves_flags),
-                  );
-                  #[cfg(target_feature = "avx")]
-                  core::arch::asm!(
-                    concat!("v", $instruction, " {value}, {value}, {immediate}"),
-                    value = inout(xmm_reg) $value,
-                    immediate = const $immediate,
-                    options(pure, nomem, nostack, preserves_flags),
-                  );
-                }
-              };
-            }
-
-            if const {
-              I0.is_multiple_of(2) && I1 == I0 + 1 && I2.is_multiple_of(2) && I3 == I2 + 1
-              && I4.is_multiple_of(2) && I5 == I4 + 1 && I6.is_multiple_of(2) && I7 == I6 + 1
-            } {
-              let mut value = self.0;
-              shuffle_immediate!("pshufd", value, {
-                (I0 / 2) | (I2 / 2) << 2 | (I4 / 2) << 4 | (I6 / 2) << 6
-              });
-              return Self(value);
-            }
-
-            match const { [I0, I1, I2, I3, I4, I5, I6, I7] } {
-              #[cfg(target_feature = "avx2")]
-              [0, 0, 0, 0, 0, 0, 0, 0] => return Self(_mm_broadcastw_epi16(self.0)),
-              [0, 0, 1, 1, 2, 2, 3, 3] => return Self(_mm_unpacklo_epi16(self.0, self.0)),
-              [4, 4, 5, 5, 6, 6, 7, 7] => return Self(_mm_unpackhi_epi16(self.0, self.0)),
-              _ => {}
-            }
-
-            if const {
-              I0 < 4 && I1 < 4 && I2 < 4 && I3 < 4 && I4 >= 4 && I5 >= 4 && I6 >= 4 && I7 >= 4
-            } {
-              let mut value = self.0;
-              if const { I0 != 0 || I1 != 1 || I2 != 2 || I3 != 3 } {
-                shuffle_immediate!("pshuflw", value, {
-                  I0 % 4 | (I1 % 4) << 2 | (I2 % 4) << 4 | (I3 % 4) << 6
-                });
-              }
-              if const { I4 != 4 || I5 != 5 || I6 != 6 || I7 != 7 } {
-                shuffle_immediate!("pshufhw", value, {
-                  I4 % 4 | (I5 % 4) << 2 | (I6 % 4) << 4 | (I7 % 4) << 6
-                });
-              }
-              return Self(value);
-            }
-
-            pick! {
-              if #[cfg(target_feature = "ssse3")] {
-                // Even rotations are whole-pair shuffles handled above.
-                match const { [I0, I1, I2, I3, I4, I5, I6, I7] } {
-                  [1, 2, 3, 4, 5, 6, 7, 0] => Self(_mm_alignr_epi8::<2>(self.0, self.0)),
-                  [3, 4, 5, 6, 7, 0, 1, 2] => Self(_mm_alignr_epi8::<6>(self.0, self.0)),
-                  [5, 6, 7, 0, 1, 2, 3, 4] => Self(_mm_alignr_epi8::<10>(self.0, self.0)),
-                  [7, 0, 1, 2, 3, 4, 5, 6] => Self(_mm_alignr_epi8::<14>(self.0, self.0)),
-                  _ => Self(_mm_shuffle_epi8(self.0, byte_indices.0)),
-                }
-              } else {
-                let lanes = self.to_array();
-                Self::from_array([
-                  lanes[I0], lanes[I1], lanes[I2], lanes[I3],
-                  lanes[I4], lanes[I5], lanes[I6], lanes[I7],
-                ])
-              }
-            }
-          } else if #[cfg(all(
+          if #[cfg(all(
             target_feature = "neon",
             target_arch = "aarch64",
             target_endian = "little",
           ))] {
+            // Older compilers need these cases to avoid table lookups.
             let value = self.0;
             let pairs = vreinterpretq_u32_u16(value);
             Self(match const { [I0, I1, I2, I3, I4, I5, I6, I7] } {
@@ -1525,11 +1448,12 @@ impl u16x8 {
           } else if #[cfg(target_feature = "simd128")] {
             Self(u16x8_shuffle::<I0, I1, I2, I3, I4, I5, I6, I7>(self.0, self.0))
           } else {
-            let lanes = self.to_array();
-            Self::from_array([
-              lanes[I0], lanes[I1], lanes[I2], lanes[I3],
-              lanes[I4], lanes[I5], lanes[I6], lanes[I7],
-            ])
+            self.shuffle(const {
+              Self::from_array([
+                I0 as u16, I1 as u16, I2 as u16, I3 as u16,
+                I4 as u16, I5 as u16, I6 as u16, I7 as u16,
+              ])
+            })
           }
         }
     }

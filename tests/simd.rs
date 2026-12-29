@@ -1623,7 +1623,7 @@ fn test_shuffle_const_n8_16bit() {
     permutations!(
         // Identity.
         [0, 1, 2, 3, 4, 5, 6, 7],
-        // General pair move (x86 pshufd, NEON table lookup).
+        // General pair move (NEON table lookup).
         [6, 7, 2, 3, 6, 7, 0, 1],
         // NEON pair broadcasts, reverse, zips, unzips, and transposes.
         [2, 3, 2, 3, 2, 3, 2, 3],
@@ -1637,7 +1637,7 @@ fn test_shuffle_const_n8_16bit() {
         [2, 3, 6, 7, 2, 3, 6, 7],
         [0, 1, 0, 1, 4, 5, 4, 5],
         [2, 3, 2, 3, 6, 7, 6, 7],
-        // Broadcasts. Lane zero also covers the AVX2 broadcast.
+        // Broadcasts.
         [0, 0, 0, 0, 0, 0, 0, 0],
         [1, 1, 1, 1, 1, 1, 1, 1],
         [2, 2, 2, 2, 2, 2, 2, 2],
@@ -1654,20 +1654,20 @@ fn test_shuffle_const_n8_16bit() {
         [5, 6, 7, 0, 1, 2, 3, 4],
         [6, 7, 0, 1, 2, 3, 4, 5],
         [7, 0, 1, 2, 3, 4, 5, 6],
-        // Zips (also x86 unpacks), unzips, and transposes.
+        // Zips, unzips, and transposes.
         [0, 0, 1, 1, 2, 2, 3, 3],
         [4, 4, 5, 5, 6, 6, 7, 7],
         [0, 2, 4, 6, 0, 2, 4, 6],
         [1, 3, 5, 7, 1, 3, 5, 7],
         [0, 0, 2, 2, 4, 4, 6, 6],
         [1, 1, 3, 3, 5, 5, 7, 7],
-        // Reverse within 64-bit and 32-bit groups. Both x86 half shuffles run.
+        // Reverse within 64-bit and 32-bit groups.
         [3, 2, 1, 0, 7, 6, 5, 4],
         [1, 0, 3, 2, 5, 4, 7, 6],
         // Shuffle only the low or only the high half.
         [3, 0, 3, 1, 4, 5, 6, 7],
         [0, 1, 2, 3, 7, 4, 7, 5],
-        // General selection (SSSE3 byte shuffle, SSE2 array fallback).
+        // General selection.
         [6, 3, 0, 6, 1, 7, 4, 1],
     );
 
