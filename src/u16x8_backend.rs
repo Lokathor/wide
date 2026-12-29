@@ -1364,7 +1364,7 @@ impl u16x8 {
     pub(crate) fn from_u8x16_low_backend(u: u8x16) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
-            Self(_mm_unpacklo_epi8(u.0, __m128i::zeroed()))
+            cast(u.interleave_low(u8x16::ZERO))
           } else {
             let u_arr: [u8; 16] = cast(u);
             cast([
@@ -1385,7 +1385,7 @@ impl u16x8 {
     pub(crate) fn from_u8x16_high_backend(u: u8x16) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
-            Self(_mm_unpackhi_epi8(u.0, __m128i::zeroed()))
+            cast(u.interleave_high(u8x16::ZERO))
           } else {
             let u_arr: [u8; 16] = cast(u);
             cast([
