@@ -1063,7 +1063,7 @@ impl u64x2 {
             } else {
                 // Put the source of the first output lane first.
                 let (lo, hi) = if const { I0 % 4 < 2 } { (a, b) } else { (b, a) };
-                if const { I0 % 2 == 0 && I1 % 2 == 0 } {
+                if const { I0.is_multiple_of(2) && I1.is_multiple_of(2) } {
                     lo.interleave_low(hi)
                 } else if const { I0 % 2 == 1 && I1 % 2 == 1 } {
                     lo.interleave_high(hi)
@@ -1072,7 +1072,7 @@ impl u64x2 {
                         if #[cfg(target_feature = "sse2")] {
                             let lo = _mm_castsi128_pd(lo.0);
                             let hi = _mm_castsi128_pd(hi.0);
-                            let result = if const { I0 % 2 == 0 } {
+                            let result = if const { I0.is_multiple_of(2) } {
                                 _mm_shuffle_pd::<0b10>(lo, hi)
                             } else {
                                 _mm_shuffle_pd::<0b01>(lo, hi)
