@@ -979,7 +979,10 @@ impl u64x4 {
 
     /// Swaps the lanes of each pair as a separate step. LLVM would merge it with the
     /// next shuffle, or with a load, which is slower on Ice Lake and newer.
-    #[cfg(target_feature = "avx2")]
+    #[cfg(all(
+        target_feature = "avx2",
+        any(test, not(target_feature = "avx512f")),
+    ))]
     #[inline]
     fn swap_pairs(self) -> Self {
         let swapped = self.hide_from_llvm().shuffle_consts_backend::<1, 0, 3, 2>();
