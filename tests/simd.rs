@@ -1522,6 +1522,12 @@ fn test_shuffle_const_n8() {
                 [$(array[$index]),+],
                 "indices {:?}", [$($index),+],
             );
+            // Floats don't share the integer code on every target.
+            assert_eq!(
+                f32x8::from_bits(simd).shuffle_consts::<$($index),+>().to_bits().to_array(),
+                [$(array[$index]),+],
+                "float indices {:?}", [$($index),+],
+            );
         )+};
     }
     permutations!(
