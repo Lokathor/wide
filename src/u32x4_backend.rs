@@ -1161,6 +1161,7 @@ impl u32x4 {
               ))] {
                 match const { [I0 % 4, I1 % 4, I2 % 4, I3 % 4] } {
                   // Special case for duplicate
+                  [0, 0, 0, 0] => Self(vdupq_laneq_u32::<0>(self.0)),
                   [1, 1, 1, 1] => Self(vdupq_laneq_u32::<1>(self.0)),
                   [2, 2, 2, 2] => Self(vdupq_laneq_u32::<2>(self.0)),
                   [3, 3, 3, 3] => Self(vdupq_laneq_u32::<3>(self.0)),
