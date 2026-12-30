@@ -245,7 +245,7 @@ jobs:
           # Use a fixed toolchain in order to prevent lint updates from causing
           # CI to fail
           toolchain: "1.101.0"
-          components: clippy, rustdoc
+          components: clippy
 
       - name: Add targets via Rustup
         run: rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin wasm32-unknown-unknown riscv64gc-unknown-linux-gnu i686-pc-windows-msvc
