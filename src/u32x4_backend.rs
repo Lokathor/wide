@@ -1154,7 +1154,33 @@ impl u32x4 {
             self
         } else {
             pick! {
-              if #[cfg(all(
+              if #[cfg(target_feature = "sse2")] {
+                // The intrinsic takes its indices as one constant, which stable Rust
+                // can't compute from generics, so every possible value is listed.
+                macro_rules! shuffle_epi32 {
+                  ($immediate:expr, $high:tt, $low:tt) => {
+                    shuffle_epi32!(@high $immediate, $high, $low)
+                  };
+                  (@high $immediate:expr, [$($high:literal)*], $low:tt) => {
+                    match const { $immediate >> 4 } {
+                      $($high => shuffle_epi32!(@low $immediate, $high, $low),)*
+                      _ => unreachable!(),
+                    }
+                  };
+                  (@low $immediate:expr, $high:literal, [$($low:literal)*]) => {
+                    match const { $immediate & 15 } {
+                      $($low => _mm_shuffle_epi32::<{ $high << 4 | $low }>(self.0),)*
+                      _ => unreachable!(),
+                    }
+                  };
+                }
+
+                Self(shuffle_epi32!(
+                  (I0 % 4) | (I1 % 4) << 2 | (I2 % 4) << 4 | (I3 % 4) << 6,
+                  [0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15],
+                  [0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15]
+                ))
+              } else if #[cfg(all(
                 target_feature = "neon",
                 target_arch = "aarch64",
                 target_endian = "little",
@@ -1210,12 +1236,13 @@ impl u32x4 {
               } else if #[cfg(target_feature = "simd128")] {
                 Self(u32x4_shuffle::<I0, I1, I2, I3>(self.0, self.0))
               } else {
-                // LLVM replaces this with the cheapest instruction for these indices.
-                self.shuffle(const {
-                  Self::from_array([
-                    I0 as u32 % 4, I1 as u32 % 4, I2 as u32 % 4, I3 as u32 % 4,
-                  ])
-                })
+                let self_array = self.to_array();
+                Self::from_array([
+                  self_array[I0 % 4],
+                  self_array[I1 % 4],
+                  self_array[I2 % 4],
+                  self_array[I3 % 4],
+                ])
               }
             }
         }
