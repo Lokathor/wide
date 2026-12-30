@@ -918,38 +918,15 @@ impl u64x4 {
         } else {
             pick! {
               if #[cfg(target_feature = "avx2")] {
-                // This code path effectively calls `_mm256_permute4x64_epi64`, but
-                // must use inline assembly instead of the intrinsic. This operation
-                // takes an `i32` constant for indices, while we have a list of
-                // `usize` constants. The intrinsic takes the constant as a
-                // const-generic parameter, which does not let us perform the format
-                // conversion due to language limitations. However, inline assembly
-                // does support arbitrary `const` blocks for values in immediates.
-
-                use core::arch::asm;
-
-                let value: __m256i = self.0;
-                let result: __m256i;
-
-                // SAFETY:
-                // - `vpermq` is guaranteed with `avx2`
-                // - This operation is `pure` because it only depends on the input
-                // - This operation is `nomem` because it only uses registers
-                // - This operation is `nostack` because it only uses registers
-                // - `result` always gets initialized
-                unsafe {
-                  asm!(
-                    "vpermq {result}, {value}, {immediate}",
-                    result = lateout(ymm_reg) result,
-                    value = in(ymm_reg) value,
-                    immediate = const {
-                      (I0 % 4) | (I1 % 4) << 2 | (I2 % 4) << 4 | (I3 % 4) << 6
-                    },
-                    options(pure, nomem, nostack),
-                  );
-                }
-
-                Self(result)
+                // Only shuffles within the 128-bit halves and copies of the first lane
+                // have a cheaper instruction than `vpermq`. LLVM would merge `vpermq`
+                // with a load of its input, which is slower on Zen 2 and Zen 3.
+                let is_vpermq = const {
+                  let indices = [I0 % 4, I1 % 4, I2 % 4, I3 % 4];
+                  !matches!(indices, [0 | 1, 0 | 1, 2 | 3, 2 | 3] | [0, 0, 0, 0])
+                };
+                let input = if is_vpermq { self.hide_from_llvm() } else { self };
+                input.shuffle_consts_as_runtime::<I0, I1, I2, I3>()
               } else {
                 Self(Inner {
                   lo: u64x2::shuffle_consts_2::<I0, I1>(self.0.lo, self.0.hi),
@@ -958,6 +935,55 @@ impl u64x4 {
               }
             }
         }
+    }
+
+    /// Shuffles by the indices modulo four with the intrinsic for runtime indices,
+    /// which LLVM replaces with the cheapest instruction for these constant ones.
+    #[cfg(target_feature = "avx2")]
+    #[inline]
+    fn shuffle_consts_as_runtime<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+    >(
+        self,
+    ) -> Self {
+        /// The indices of both 32-bit halves of a 64-bit lane.
+        const fn halves(index: usize) -> u64 {
+            let low = index as u64 % 4 * 2;
+            low | (low + 1) << 32
+        }
+
+        let indices =
+            const { Self::from_array([halves(I0), halves(I1), halves(I2), halves(I3)]) };
+        Self(_mm256_permutevar8x32_epi32(self.0, indices.0))
+    }
+
+    /// Returns the same vector, but keeps LLVM from merging the operation that made
+    /// it with the ones that use it. LLVM can't see that this assembly is empty.
+    #[cfg(target_feature = "avx2")]
+    #[inline]
+    fn hide_from_llvm(self) -> Self {
+        let Self(mut value) = self;
+        // SAFETY: Empty assembly leaves the register as it is.
+        unsafe {
+            core::arch::asm!(
+                "/* {0} */",
+                inout(ymm_reg) value,
+                options(pure, nomem, nostack, preserves_flags),
+            );
+        }
+        Self(value)
+    }
+
+    /// Swaps the lanes of each pair as a separate step. LLVM would merge it with the
+    /// next shuffle, or with a load, which is slower on Ice Lake and newer.
+    #[cfg(target_feature = "avx2")]
+    #[inline]
+    fn swap_pairs(self) -> Self {
+        let swapped = self.hide_from_llvm().shuffle_consts_backend::<1, 0, 3, 2>();
+        swapped.hide_from_llvm()
     }
 
     /// Selects four lanes from the concatenation of `a` and `b`.
@@ -986,49 +1012,38 @@ impl u64x4 {
 
         pick! {
           if #[cfg(target_feature = "avx2")] {
-            use core::arch::asm;
-
-            match const { (I0, I1, I2, I3) } {
-              (0, 4, 2, 6) => return Self(_mm256_unpacklo_epi64(a.0, b.0)),
-              (4, 0, 6, 2) => return Self(_mm256_unpacklo_epi64(b.0, a.0)),
-              (1, 5, 3, 7) => return Self(_mm256_unpackhi_epi64(a.0, b.0)),
-              (5, 1, 7, 3) => return Self(_mm256_unpackhi_epi64(b.0, a.0)),
+            // Deinterleaving eight lanes takes the first two of these shuffles, and
+            // interleaving them the last two. Each pair shares its first steps, so it
+            // takes three shuffles and one or two blends. LLVM would merge the steps into
+            // four shuffles.
+            match const { [I0, I1, I2, I3] } {
+              [0, 2, 4, 6] => {
+                let pairs = Self::shuffle_consts_2::<0, 5, 2, 7>(b, a.swap_pairs());
+                return pairs.shuffle_consts_backend::<1, 3, 0, 2>();
+              }
+              [1, 3, 5, 7] => {
+                let pairs = Self::shuffle_consts_2::<0, 5, 2, 7>(a.swap_pairs(), b);
+                return pairs.shuffle_consts_backend::<0, 2, 1, 3>();
+              }
+              [0, 4, 1, 5] => {
+                let a = a.shuffle_consts_backend::<0, 2, 1, 3>().hide_from_llvm();
+                let b = b.shuffle_consts_backend::<2, 0, 3, 1>().hide_from_llvm();
+                return Self::shuffle_consts_2::<0, 5, 2, 7>(a, b);
+              }
+              [2, 6, 3, 7] => {
+                let a = a.shuffle_consts_backend::<0, 2, 1, 3>().hide_from_llvm();
+                let b = b.shuffle_consts_backend::<2, 0, 3, 1>().hide_from_llvm();
+                return Self::shuffle_consts_2::<1, 4, 3, 6>(a, b);
+              }
               _ => {}
             }
 
-            let result: __m256i;
-            // SAFETY: AVX2 guarantees both instructions. Each asm only uses
-            // registers and always writes its output.
-            unsafe {
-              if const { I0.is_multiple_of(2) && I1 == I0 + 1 && I2.is_multiple_of(2) && I3 == I2 + 1 } {
-                // Select the two 128-bit pairs directly from a and b.
-                asm!(
-                  "vperm2i128 {result}, {a}, {b}, {immediate}",
-                  result = lateout(ymm_reg) result,
-                  a = in(ymm_reg) a.0,
-                  b = in(ymm_reg) b.0,
-                  immediate = const { (I0 / 2) | (I2 / 2) << 4 },
-                  options(pure, nomem, nostack, preserves_flags),
-                );
-              } else {
-                // Permute each input by the indices modulo four. The blend
-                // picks both dwords from b for every lane whose index is >= 4.
-                let a = a.shuffle_consts_backend::<I0, I1, I2, I3>();
-                let b = b.shuffle_consts_backend::<I0, I1, I2, I3>();
-                asm!(
-                  "vpblendd {result}, {a}, {b}, {immediate}",
-                  result = lateout(ymm_reg) result,
-                  a = in(ymm_reg) a.0,
-                  b = in(ymm_reg) b.0,
-                  immediate = const {
-                    ((I0 / 4) * 0b0000_0011) | ((I1 / 4) * 0b0000_1100)
-                    | ((I2 / 4) * 0b0011_0000) | ((I3 / 4) * 0b1100_0000)
-                  },
-                  options(pure, nomem, nostack, preserves_flags),
-                );
-              }
-            }
-            Self(result)
+            let a = a.shuffle_consts_as_runtime::<I0, I1, I2, I3>();
+            let b = b.shuffle_consts_as_runtime::<I0, I1, I2, I3>();
+            let indices = const { Self::from_array([I0 as u64, I1 as u64, I2 as u64, I3 as u64]) };
+            // The blend takes lanes with a negative mask from `a`.
+            let mask = indices - const { Self::splat(4) };
+            Self(cast(_mm256_blendv_pd(cast(b), cast(a), cast(mask))))
           } else {
             let inputs = [a.0.lo, a.0.hi, b.0.lo, b.0.hi];
             Self(Inner {
@@ -1174,12 +1189,12 @@ mod tests {
             [4, 0, 6, 2],
             [1, 5, 3, 7],
             [5, 1, 7, 3],
-            // AVX2 vperm2i128, also same-source even/odd without AVX2.
+            // Whole 128-bit pairs, also same-source even/odd without AVX2.
             [0, 1, 6, 7],
             [2, 3, 4, 5],
             [4, 5, 2, 3],
             [6, 7, 0, 1],
-            // AVX2 vpermq + vpblendd, also same-source even/even without AVX2.
+            // Three lanes from one source, also same-source even/even without AVX2.
             [0, 0, 7, 2],
             [6, 6, 1, 4],
             // Same-source odd/odd.
