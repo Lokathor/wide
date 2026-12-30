@@ -1222,7 +1222,7 @@ impl u32x4 {
 
     /// Returns the same vector, but keeps LLVM from merging the operation that made
     /// it with the ones that use it. LLVM can't see that this assembly is empty.
-    #[cfg(all(target_feature = "sse2", not(target_feature = "sse4.1")))]
+    #[cfg(all(target_feature = "avx", not(target_feature = "avx2")))]
     #[inline]
     fn hide_from_llvm(self) -> Self {
         let Self(mut value) = self;
@@ -1261,27 +1261,139 @@ impl u32x4 {
             // The compiler picks the best instructions for each selection.
             Self(u32x4_shuffle::<I0, I1, I2, I3>(a.0, b.0))
           } else {
-            // For two alternating lanes from each input, gather the lanes first. LLVM
-            // would merge both steps into three shuffles without SSE4.1.
-            #[cfg(all(target_feature = "sse2", not(target_feature = "sse4.1")))]
+            // LLVM can blend or rotate lanes with one instruction. For other shuffles that
+            // take two, it often uses more.
+            #[cfg(target_feature = "sse4.1")]
             if const {
-              let alternates = I0 / 4 == I2 / 4 && I1 / 4 == I3 / 4 && I0 / 4 != I1 / 4;
-              let interleaves = matches!([I0 % 4, I1 % 4, I2 % 4, I3 % 4], [0, 0, 1, 1] | [2, 2, 3, 3]);
-              alternates && !interleaves
+              let is_one_input = I0 / 4 == I1 / 4 && I0 / 4 == I2 / 4 && I0 / 4 == I3 / 4;
+              let is_blend = I0 % 4 == 0 && I1 % 4 == 1 && I2 % 4 == 2 && I3 % 4 == 3;
+              let is_rotation = I1 == (I0 + 1) % 8 && I2 == (I0 + 2) % 8 && I3 == (I0 + 3) % 8;
+              // Rotations by two lanes only take one shuffle anyway.
+              is_blend && !is_one_input || is_rotation && I0 % 2 == 1
             } {
-              let gathered = Self::shuffle_consts_2::<I0, I2, I1, I3>(a, b).hide_from_llvm();
-              return gathered.shuffle_consts_backend::<0, 2, 1, 3>();
+              let lanes: [u32; 8] = cast([a, b]);
+              let result = Self::from_array([lanes[I0], lanes[I1], lanes[I2], lanes[I3]]);
+              // LLVM would merge this with the other half of `f32x8` into a slower shuffle.
+              #[cfg(all(target_feature = "avx", not(target_feature = "avx2")))]
+              let result = result.hide_from_llvm();
+              return result;
             }
 
             // Put the source of the first output lane first.
             let (a, b) = if const { I0 < 4 } { (a, b) } else { (b, a) };
 
-            if const { I0 / 4 == I1 / 4 && I0 / 4 == I2 / 4 && I0 / 4 == I3 / 4 } {
+            // On AVX, LLVM would merge this with the other half of `f32x8` too, so only
+            // unchanged inputs are returned here.
+            if const {
+              let is_identity = I1 == I0 + 1 && I2 == I0 + 2 && I3 == I0 + 3;
+              I0 / 4 == I1 / 4 && I0 / 4 == I2 / 4 && I0 / 4 == I3 / 4
+              && (cfg!(not(target_feature = "avx")) || is_identity)
+            } {
               return a.shuffle_consts_backend::<I0, I1, I2, I3>();
             }
 
             pick! {
-              if #[cfg(all(
+              if #[cfg(target_feature = "sse2")] {
+                use core::arch::asm;
+
+                // `_mm_shuffle_ps`, which selects the low two lanes from `$lo`
+                // and the high two lanes from `$hi`. Like in
+                // `shuffle_consts_backend`, inline assembly is needed to compute
+                // the immediate. Indices wrap modulo four.
+                macro_rules! shuffle_ps {
+                  ($lo:expr, $hi:expr, [$i0:expr, $i1:expr, $i2:expr, $i3:expr]) => {{
+                    let lo: __m128i = $lo;
+                    let hi: __m128i = $hi;
+                    let result: __m128i;
+
+                    // SAFETY:
+                    // - `shufps` is guaranteed with `sse2`, `vshufps` with `avx`
+                    // - It only depends on its inputs and only uses registers
+                    // - `result` always gets initialized
+                    #[cfg(target_feature = "avx")]
+                    unsafe {
+                      asm!(
+                        "vshufps {result}, {lo}, {hi}, {immediate}",
+                        result = lateout(xmm_reg) result,
+                        lo = in(xmm_reg) lo,
+                        hi = in(xmm_reg) hi,
+                        immediate = const { ($i0 % 4) | ($i1 % 4) << 2 | ($i2 % 4) << 4 | ($i3 % 4) << 6 },
+                        options(pure, nomem, nostack, preserves_flags),
+                      );
+                    }
+                    // SAFETY: same as above.
+                    #[cfg(not(target_feature = "avx"))]
+                    unsafe {
+                      asm!(
+                        "shufps {lo}, {hi}, {immediate}",
+                        lo = inlateout(xmm_reg) lo => result,
+                        hi = in(xmm_reg) hi,
+                        immediate = const { ($i0 % 4) | ($i1 % 4) << 2 | ($i2 % 4) << 4 | ($i3 % 4) << 6 },
+                        options(pure, nomem, nostack, preserves_flags),
+                      );
+                    }
+
+                    result
+                  }};
+                }
+
+                match const { [I0 % 4, I1 % 4, I2 % 4, I3 % 4] } {
+                  [0, 0, 1, 1] if const { I0 / 4 != I1 / 4 && I0 / 4 == I2 / 4 && I1 / 4 == I3 / 4 } => {
+                    return Self(_mm_unpacklo_epi32(a.0, b.0));
+                  }
+                  [2, 2, 3, 3] if const { I0 / 4 != I1 / 4 && I0 / 4 == I2 / 4 && I1 / 4 == I3 / 4 } => {
+                    return Self(_mm_unpackhi_epi32(a.0, b.0));
+                  }
+                  _ => {}
+                }
+
+                // Which lanes come from `b`, after swapping the inputs.
+                Self(match const { [I1 / 4 != I0 / 4, I2 / 4 != I0 / 4, I3 / 4 != I0 / 4] } {
+                  [false, true, true] => shuffle_ps!(a.0, b.0, [I0, I1, I2, I3]),
+                  // Gather the lanes of each input, then put them in order.
+                  [true, false, true] => {
+                    let gathered = shuffle_ps!(a.0, b.0, [I0, I2, I1, I3]);
+                    _mm_shuffle_epi32::<0b11_01_10_00>(gathered)
+                  }
+                  [true, true, false] => {
+                    let gathered = shuffle_ps!(a.0, b.0, [I0, I3, I1, I2]);
+                    _mm_shuffle_epi32::<0b01_11_10_00>(gathered)
+                  }
+                  // Build the half with lanes from both inputs first.
+                  [true, false, false] => {
+                    let low = shuffle_ps!(a.0, b.0, [I0, I0, I1, I1]);
+                    shuffle_ps!(low, a.0, [0, 2, I2, I3])
+                  }
+                  [true, true, true] => {
+                    let low = shuffle_ps!(a.0, b.0, [I0, I0, I1, I1]);
+                    shuffle_ps!(low, b.0, [0, 2, I2, I3])
+                  }
+                  [false, true, false] => {
+                    let high = shuffle_ps!(b.0, a.0, [I2, I2, I3, I3]);
+                    shuffle_ps!(a.0, high, [I0, I1, 0, 2])
+                  }
+                  [false, false, true] => {
+                    let high = shuffle_ps!(a.0, b.0, [I2, I2, I3, I3]);
+                    shuffle_ps!(a.0, high, [I0, I1, 0, 2])
+                  }
+                  // SAFETY: `vpshufd` is guaranteed with `avx`, only depends on its input and
+                  // only uses registers.
+                  #[cfg(target_feature = "avx")]
+                  [false, false, false] => unsafe {
+                    let result: __m128i;
+                    asm!(
+                      "vpshufd {result}, {value}, {immediate}",
+                      result = lateout(xmm_reg) result,
+                      value = in(xmm_reg) a.0,
+                      immediate = const { (I0 % 4) | (I1 % 4) << 2 | (I2 % 4) << 4 | (I3 % 4) << 6 },
+                      options(pure, nomem, nostack, preserves_flags),
+                    );
+                    result
+                  },
+                  #[cfg(not(target_feature = "avx"))]
+                  [false, false, false] => unreachable!("covered by the previous branch"),
+                })
+              } else if #[cfg(all(
                 target_feature = "neon",
                 target_arch = "aarch64",
                 target_endian = "little",
@@ -1322,7 +1434,6 @@ impl u32x4 {
                   }
                 })
               } else {
-                // On x86, LLVM turns this into the cheapest shuffles for these indices.
                 let inputs = [a.to_array(), b.to_array()];
                 Self::from_array([
                   inputs[0][I0 % 4],
@@ -1480,14 +1591,14 @@ mod tests {
             // Single source a or b.
             [3, 1, 0, 2],
             [7, 5, 4, 6],
-            // NEON ext 1/2/3.
+            // NEON ext 1/2/3, also SSE2 masks FFT/FTT/TTT.
             [1, 2, 3, 4],
             [5, 6, 7, 0],
             [2, 3, 4, 5],
             [6, 7, 0, 1],
             [3, 4, 5, 6],
             [7, 0, 1, 2],
-            // NEON zip1/2.
+            // NEON zip1/2, also SSE2 unpacklo/unpackhi.
             [0, 4, 1, 5],
             [4, 0, 5, 1],
             [2, 6, 3, 7],
@@ -1497,7 +1608,7 @@ mod tests {
             [4, 6, 0, 2],
             [1, 3, 5, 7],
             [5, 7, 1, 3],
-            // NEON trn1/2.
+            // NEON trn1/2, also SSE2 mask TFT.
             [0, 4, 2, 6],
             [4, 0, 6, 2],
             [1, 5, 3, 7],
@@ -1509,7 +1620,7 @@ mod tests {
             [4, 5, 2, 3],
             [2, 3, 6, 7],
             [6, 7, 2, 3],
-            // NEON tbl with three, one, and two alternating lanes from the other input.
+            // SSE2 masks TTF, TFF, and FTF (NEON tbl).
             [3, 6, 5, 0],
             [7, 2, 1, 4],
             [2, 7, 1, 0],
