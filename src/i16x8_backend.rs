@@ -733,7 +733,7 @@ impl i16x8 {
           } else if #[cfg(target_feature="simd128")] {
             unsafe { Self(v128_load(input.as_ptr() as *const v128 )) }
           } else if #[cfg(all(target_feature="neon",target_arch="aarch64"))]{
-            unsafe { Self(vld1q_s16( input.as_ptr() as *const i16 )) }
+            unsafe { Self(vld1q_s16(input.as_ptr())) }
           } else {
             // 2018 edition doesn't have try_into
             unsafe { Self::from_array( *(input.as_ptr() as * const [i16;8]) ) }

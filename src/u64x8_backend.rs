@@ -912,14 +912,14 @@ impl u64x8 {
             let arr1: [u64; 8] = cast(self);
             let arr2: [u64; 8] = cast(rhs);
             cast([
-              (arr1[0] as u128 * arr2[0] as u128 >> 64) as u64,
-              (arr1[1] as u128 * arr2[1] as u128 >> 64) as u64,
-              (arr1[2] as u128 * arr2[2] as u128 >> 64) as u64,
-              (arr1[3] as u128 * arr2[3] as u128 >> 64) as u64,
-              (arr1[4] as u128 * arr2[4] as u128 >> 64) as u64,
-              (arr1[5] as u128 * arr2[5] as u128 >> 64) as u64,
-              (arr1[6] as u128 * arr2[6] as u128 >> 64) as u64,
-              (arr1[7] as u128 * arr2[7] as u128 >> 64) as u64,
+              ((arr1[0] as u128 * arr2[0] as u128) >> 64) as u64,
+              ((arr1[1] as u128 * arr2[1] as u128) >> 64) as u64,
+              ((arr1[2] as u128 * arr2[2] as u128) >> 64) as u64,
+              ((arr1[3] as u128 * arr2[3] as u128) >> 64) as u64,
+              ((arr1[4] as u128 * arr2[4] as u128) >> 64) as u64,
+              ((arr1[5] as u128 * arr2[5] as u128) >> 64) as u64,
+              ((arr1[6] as u128 * arr2[6] as u128) >> 64) as u64,
+              ((arr1[7] as u128 * arr2[7] as u128) >> 64) as u64,
             ])
           } else {
             Self(Inner {
