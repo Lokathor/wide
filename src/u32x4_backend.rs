@@ -1220,6 +1220,23 @@ impl u32x4 {
         }
     }
 
+    /// Returns the same vector, but keeps LLVM from merging the operation that made
+    /// it with the ones that use it. LLVM can't see that this assembly is empty.
+    #[cfg(all(target_feature = "sse2", not(target_feature = "sse4.1")))]
+    #[inline]
+    fn hide_from_llvm(self) -> Self {
+        let Self(mut value) = self;
+        // SAFETY: Empty assembly leaves the register as it is.
+        unsafe {
+            core::arch::asm!(
+                "/* {0} */",
+                inout(xmm_reg) value,
+                options(pure, nomem, nostack, preserves_flags),
+            );
+        }
+        Self(value)
+    }
+
     /// Selects four lanes from the concatenation of `a` and `b`.
     #[cfg(any(test, not(target_feature = "avx2")))]
     #[inline]
@@ -1244,6 +1261,18 @@ impl u32x4 {
             // The compiler picks the best instructions for each selection.
             Self(u32x4_shuffle::<I0, I1, I2, I3>(a.0, b.0))
           } else {
+            // For two alternating lanes from each input, gather the lanes first. LLVM
+            // would merge both steps into three shuffles without SSE4.1.
+            #[cfg(all(target_feature = "sse2", not(target_feature = "sse4.1")))]
+            if const {
+              let alternates = I0 / 4 == I2 / 4 && I1 / 4 == I3 / 4 && I0 / 4 != I1 / 4;
+              let interleaves = matches!([I0 % 4, I1 % 4, I2 % 4, I3 % 4], [0, 0, 1, 1] | [2, 2, 3, 3]);
+              alternates && !interleaves
+            } {
+              let gathered = Self::shuffle_consts_2::<I0, I2, I1, I3>(a, b).hide_from_llvm();
+              return gathered.shuffle_consts_backend::<0, 2, 1, 3>();
+            }
+
             // Put the source of the first output lane first.
             let (a, b) = if const { I0 < 4 } { (a, b) } else { (b, a) };
 
