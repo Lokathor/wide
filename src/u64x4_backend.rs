@@ -918,13 +918,9 @@ impl u64x4 {
         } else {
             pick! {
               if #[cfg(target_feature = "avx2")] {
-                // Only shuffles within the 128-bit halves and copies of the first lane
-                // have a cheaper instruction than `vpermq`. LLVM would merge `vpermq`
-                // with a load of its input, which is slower on Zen 2 and Zen 3.
-                let is_vpermq = const {
-                  let indices = [I0 % 4, I1 % 4, I2 % 4, I3 % 4];
-                  !matches!(indices, [0 | 1, 0 | 1, 2 | 3, 2 | 3] | [0, 0, 0, 0])
-                };
+                // LLVM would merge `vpermq` with a load of its input, which is slower on
+                // Zen 2 and Zen 3.
+                let is_vpermq = const { Self::is_vpermq([I0 % 4, I1 % 4, I2 % 4, I3 % 4]) };
                 let input = if is_vpermq { self.hide_from_llvm() } else { self };
                 input.shuffle_consts_as_runtime::<I0, I1, I2, I3>()
               } else {
@@ -964,7 +960,7 @@ impl u64x4 {
     /// it with the ones that use it. LLVM can't see that this assembly is empty.
     #[cfg(target_feature = "avx2")]
     #[inline]
-    fn hide_from_llvm(self) -> Self {
+    pub(crate) fn hide_from_llvm(self) -> Self {
         let Self(mut value) = self;
         // SAFETY: Empty assembly leaves the register as it is.
         unsafe {
@@ -1162,6 +1158,15 @@ impl u64x4 {
         }))
     }
 }
+}
+
+#[cfg(target_feature = "avx2")]
+impl u64x4 {
+    /// Whether a shuffle by these indices takes `vpermq`. Only shuffles within the
+    /// 128-bit halves and copies of the first lane have a cheaper instruction.
+    pub(crate) const fn is_vpermq(indices: [usize; 4]) -> bool {
+        !matches!(indices, [0 | 1, 0 | 1, 2 | 3, 2 | 3] | [0, 0, 0, 0])
+    }
 }
 
 #[cfg(test)]
