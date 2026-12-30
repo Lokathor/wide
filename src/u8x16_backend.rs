@@ -1772,3 +1772,118 @@ impl u8x16 {
         1 << 7,
     ]);
 }
+
+safe_target_feature! {
+// Internal helpers and backend of inconsistent functions.
+impl u8x16 {
+    #[inline]
+    pub(crate) fn shuffle_consts_backend<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+        const I8: usize,
+        const I9: usize,
+        const I10: usize,
+        const I11: usize,
+        const I12: usize,
+        const I13: usize,
+        const I14: usize,
+        const I15: usize,
+    >(
+        self,
+    ) -> Self {
+        if const {
+            matches!(
+                [I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15],
+                [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+            )
+        } {
+            return self;
+        }
+
+        pick! {
+          if #[cfg(all(
+            target_feature = "neon",
+            target_arch = "aarch64",
+            target_endian = "little",
+          ))] {
+            // Older compilers need these cases to avoid table lookups.
+            let value = self.0;
+            Self(match const { [I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15] } {
+              // Broadcasts.
+              [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] => vdupq_laneq_u8::<0>(value),
+              [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] => vdupq_laneq_u8::<1>(value),
+              [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2] => vdupq_laneq_u8::<2>(value),
+              [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3] => vdupq_laneq_u8::<3>(value),
+              [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4] => vdupq_laneq_u8::<4>(value),
+              [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5] => vdupq_laneq_u8::<5>(value),
+              [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6] => vdupq_laneq_u8::<6>(value),
+              [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7] => vdupq_laneq_u8::<7>(value),
+              [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8] => vdupq_laneq_u8::<8>(value),
+              [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9] => vdupq_laneq_u8::<9>(value),
+              [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10] => vdupq_laneq_u8::<10>(value),
+              [11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11] => vdupq_laneq_u8::<11>(value),
+              [12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12] => vdupq_laneq_u8::<12>(value),
+              [13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13] => vdupq_laneq_u8::<13>(value),
+              [14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14] => vdupq_laneq_u8::<14>(value),
+              [15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15] => vdupq_laneq_u8::<15>(value),
+              // Rotations.
+              [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0] => vextq_u8::<1>(value, value),
+              [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1] => vextq_u8::<2>(value, value),
+              [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2] => vextq_u8::<3>(value, value),
+              [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3] => vextq_u8::<4>(value, value),
+              [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4] => vextq_u8::<5>(value, value),
+              [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5] => vextq_u8::<6>(value, value),
+              [7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6] => vextq_u8::<7>(value, value),
+              [8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7] => vextq_u8::<8>(value, value),
+              [9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8] => vextq_u8::<9>(value, value),
+              [10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9] => vextq_u8::<10>(value, value),
+              [11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] => vextq_u8::<11>(value, value),
+              [12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] => vextq_u8::<12>(value, value),
+              [13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] => vextq_u8::<13>(value, value),
+              [14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] => vextq_u8::<14>(value, value),
+              [15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] => vextq_u8::<15>(value, value),
+              // Zips, unzips, and transposes.
+              [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7] => vzip1q_u8(value, value),
+              [8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15] => vzip2q_u8(value, value),
+              [0, 2, 4, 6, 8, 10, 12, 14, 0, 2, 4, 6, 8, 10, 12, 14] => vuzp1q_u8(value, value),
+              [1, 3, 5, 7, 9, 11, 13, 15, 1, 3, 5, 7, 9, 11, 13, 15] => vuzp2q_u8(value, value),
+              [0, 0, 2, 2, 4, 4, 6, 6, 8, 8, 10, 10, 12, 12, 14, 14] => vtrn1q_u8(value, value),
+              [1, 1, 3, 3, 5, 5, 7, 7, 9, 9, 11, 11, 13, 13, 15, 15] => vtrn2q_u8(value, value),
+              // Reverse within 64-bit, 32-bit, and 16-bit groups.
+              [7, 6, 5, 4, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8] => vrev64q_u8(value),
+              [3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12] => vrev32q_u8(value),
+              [1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14] => vrev16q_u8(value),
+              _ => {
+                let indices = const {
+                  Self::from_array([
+                    I0 as u8, I1 as u8, I2 as u8, I3 as u8,
+                    I4 as u8, I5 as u8, I6 as u8, I7 as u8,
+                    I8 as u8, I9 as u8, I10 as u8, I11 as u8,
+                    I12 as u8, I13 as u8, I14 as u8, I15 as u8,
+                  ])
+                };
+                vqtbl1q_u8(value, indices.0)
+              }
+            })
+          } else if #[cfg(target_feature = "simd128")] {
+            Self(u8x16_shuffle::<I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15>(self.0, self.0))
+          } else {
+            self.shuffle(const {
+              Self::from_array([
+                I0 as u8, I1 as u8, I2 as u8, I3 as u8,
+                I4 as u8, I5 as u8, I6 as u8, I7 as u8,
+                I8 as u8, I9 as u8, I10 as u8, I11 as u8,
+                I12 as u8, I13 as u8, I14 as u8, I15 as u8,
+              ])
+            })
+          }
+        }
+    }
+}
+}
