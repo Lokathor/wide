@@ -242,16 +242,13 @@ impl i32x8 {
     #[inline]
     pub(crate) fn widening_mul_backend(self, rhs: Self) -> i64x8 {
         pick! {
-          if #[cfg(all(target_feature="avx512f", target_feature="avx2"))] {
-            let shuffle_indices = const { i64x8::from_array([0, 4, 1, 5, 2, 6, 3, 7]).0 };
-
-            i64x8(_mm512_permutexvar_epi64(shuffle_indices, cast(self.mul_even_odd(rhs))))
-          } else if #[cfg(target_feature="avx2")] {
+          if #[cfg(all(target_feature="avx2", not(target_feature="avx512f")))] {
+            // With AVX-512, extending the inputs is faster than this.
+            //
             // Move the low half of the lanes to the even ones and the high half to
             // the odd ones, so that the products are in order.
-            const INDICES: __m256i = i32x8::from_array([0, 4, 1, 5, 2, 6, 3, 7]).0;
-            let a = Self(_mm256_permutevar8x32_epi32(self.0, INDICES));
-            let b = Self(_mm256_permutevar8x32_epi32(rhs.0, INDICES));
+            let a = self.shuffle_consts::<0, 4, 1, 5, 2, 6, 3, 7>();
+            let b = rhs.shuffle_consts::<0, 4, 1, 5, 2, 6, 3, 7>();
 
             cast(a.mul_even_odd(b))
           } else {
