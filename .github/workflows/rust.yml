@@ -230,3 +230,90 @@ jobs:
 
       - name: Run `cargo fmt --check --all`
         run: cargo fmt --check --all
+
+  warnings_check:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_WARNINGS: deny
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          # Use a fixed toolchain in order to prevent lint updates from causing
+          # CI to fail
+          toolchain: "1.101.0"
+          components: clippy, rustdoc
+
+      - name: Add targets via Rustup
+        run: rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin wasm32-unknown-unknown riscv64gc-unknown-linux-gnu i686-pc-windows-msvc
+
+      - name: "`cargo clippy` on `x86_64`"
+        run: cargo clippy --target x86_64-unknown-linux-gnu
+      - name: "`cargo clippy` on `x86_64` with all Cargo features"
+        run: cargo clippy --target x86_64-unknown-linux-gnu --all-features
+      - name: "`cargo clippy` on `x86_64` with `avx2 and `fma`"
+        env: { RUSTFLAGS: "-C target-feature=+avx2,+fma" }
+        run: cargo clippy --target x86_64-unknown-linux-gnu
+      - name: "`cargo clippy` on `x86_64` with all Cargo features with `avx2` and `fma`"
+        env: { RUSTFLAGS: "-C target-feature=+avx2,+fma" }
+        run: cargo clippy --target x86_64-unknown-linux-gnu --all-features
+      - name: "`cargo clippy` on `x86_64` with `avx512f`"
+        env: { RUSTFLAGS: "-C target-feature=+avx512f" }
+        run: cargo clippy --target x86_64-unknown-linux-gnu
+      - name: "`cargo clippy` on `x86_64` with all Cargo features with `avx512f`"
+        env: { RUSTFLAGS: "-C target-feature=+avx512f" }
+        run: cargo clippy --target x86_64-unknown-linux-gnu --all-features
+      - name: "`cargo clippy` on `x86_64` with many AVX512 features"
+        env: { RUSTFLAGS: "-C target-feature=+avx512f,+avx512dq,+avx512cd,+avx512bw,+avx512vl,+avx512vbmi,+avx512ifma,+avx512bitalg,+avx512vpopcntdq" }
+        run: cargo clippy --target x86_64-unknown-linux-gnu
+      - name: "`cargo clippy` on `x86_64` with all Cargo features with many AVX512 features"
+        env: { RUSTFLAGS: "-C target-feature=+avx512f,+avx512dq,+avx512cd,+avx512bw,+avx512vl,+avx512vbmi,+avx512ifma,+avx512bitalg,+avx512vpopcntdq" }
+        run: cargo clippy --target x86_64-unknown-linux-gnu --all-features
+
+      - name: "`cargo clippy` on `aarch64`"
+        run: cargo clippy --target aarch64-apple-darwin
+      - name: "`cargo clippy` on `aarch64` with all Cargo features"
+        run: cargo clippy --target aarch64-apple-darwin --all-features
+
+      - name: "`cargo clippy` on `wasm32`"
+        run: cargo clippy --target wasm32-unknown-unknown
+      - name: "`cargo clippy` on `wasm32` with all Cargo features"
+        run: cargo clippy --target wasm32-unknown-unknown --all-features
+      - name: "`cargo clippy` on `wasm32` with `simd128`"
+        env: { RUSTFLAGS: "-C target-feature=+simd128" }
+        run: cargo clippy --target wasm32-unknown-unknown
+      - name: "`cargo clippy` on `wasm32` with all Cargo features with `simd128`"
+        env: { RUSTFLAGS: "-C target-feature=+simd128" }
+        run: cargo clippy --target wasm32-unknown-unknown --all-features
+      - name: "`cargo clippy` on `wasm32` with `simd128` and `relaxed-simd`"
+        env: { RUSTFLAGS: "-C target-feature=+simd128,+relaxed-simd" }
+        run: cargo clippy --target wasm32-unknown-unknown
+      - name: "`cargo clippy` on `wasm32` with all Cargo features with `simd128` and `relaxed-simd`"
+        env: { RUSTFLAGS: "-C target-feature=+simd128,+relaxed-simd" }
+        run: cargo clippy --target wasm32-unknown-unknown --all-features
+
+      - name: "`cargo clippy` on `riscv64`"
+        run: cargo clippy --target riscv64gc-unknown-linux-gnu
+      - name: "`cargo clippy` on `riscv64` with all Cargo features"
+        run: cargo clippy --target riscv64gc-unknown-linux-gnu --all-features
+
+      - name: "`cargo clippy` on `x86`"
+        run: cargo clippy --target i686-pc-windows-msvc
+      - name: "`cargo clippy` on `x86` with all Cargo features"
+        run: cargo clippy --target i686-pc-windows-msvc --all-features
+      - name: "`cargo clippy` on `x86` with `avx2` and `fma`"
+        env: { RUSTFLAGS: "-C target-feature=+avx2,+fma" }
+        run: cargo clippy --target i686-pc-windows-msvc
+      - name: "`cargo clippy` on `x86` with all Cargo features with `avx2` and `fma`"
+        env: { RUSTFLAGS: "-C target-feature=+avx2,+fma" }
+        run: cargo clippy --target i686-pc-windows-msvc --all-features
+
+      # Documentation is probably not worth to check for multiple target
+      # configurations
+      - name: "`cargo doc` on `x86_64`"
+        run: cargo doc --target x86_64-unknown-linux-gnu
+      - name: "`cargo doc` on `x86_64` with all Cargo features"
+        run: cargo doc --target x86_64-unknown-linux-gnu --all-features
