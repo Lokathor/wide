@@ -1598,6 +1598,87 @@ fn test_shuffle_const_n8() {
 }
 
 #[test]
+fn test_shuffle_const_n8_16bit() {
+    let array = [
+        0x0123,
+        0x2345,
+        0x4567,
+        0x6789,
+        0x89ab,
+        0xabcd,
+        0xcdef,
+        u16::MAX,
+    ];
+    let simd = u16x8::from_array(array);
+
+    macro_rules! permutations {
+        ($([$($index:literal),+]),+ $(,)?) => {$(
+            assert_eq!(
+                simd.shuffle_consts::<$($index),+>().to_array(),
+                [$(array[$index]),+],
+                "indices {:?}", [$($index),+],
+            );
+        )+};
+    }
+    permutations!(
+        // Identity.
+        [0, 1, 2, 3, 4, 5, 6, 7],
+        // General pair move (NEON table lookup).
+        [6, 7, 2, 3, 6, 7, 0, 1],
+        // NEON pair broadcasts, reverse, zips, unzips, and transposes.
+        [2, 3, 2, 3, 2, 3, 2, 3],
+        [4, 5, 4, 5, 4, 5, 4, 5],
+        [6, 7, 6, 7, 6, 7, 6, 7],
+        [0, 1, 0, 1, 0, 1, 0, 1],
+        [2, 3, 0, 1, 6, 7, 4, 5],
+        [0, 1, 0, 1, 2, 3, 2, 3],
+        [4, 5, 4, 5, 6, 7, 6, 7],
+        [0, 1, 4, 5, 0, 1, 4, 5],
+        [2, 3, 6, 7, 2, 3, 6, 7],
+        [0, 1, 0, 1, 4, 5, 4, 5],
+        [2, 3, 2, 3, 6, 7, 6, 7],
+        // Broadcasts.
+        [0, 0, 0, 0, 0, 0, 0, 0],
+        [1, 1, 1, 1, 1, 1, 1, 1],
+        [2, 2, 2, 2, 2, 2, 2, 2],
+        [3, 3, 3, 3, 3, 3, 3, 3],
+        [4, 4, 4, 4, 4, 4, 4, 4],
+        [5, 5, 5, 5, 5, 5, 5, 5],
+        [6, 6, 6, 6, 6, 6, 6, 6],
+        [7, 7, 7, 7, 7, 7, 7, 7],
+        // Rotations, including those that move whole pairs.
+        [1, 2, 3, 4, 5, 6, 7, 0],
+        [2, 3, 4, 5, 6, 7, 0, 1],
+        [3, 4, 5, 6, 7, 0, 1, 2],
+        [4, 5, 6, 7, 0, 1, 2, 3],
+        [5, 6, 7, 0, 1, 2, 3, 4],
+        [6, 7, 0, 1, 2, 3, 4, 5],
+        [7, 0, 1, 2, 3, 4, 5, 6],
+        // Zips, unzips, and transposes.
+        [0, 0, 1, 1, 2, 2, 3, 3],
+        [4, 4, 5, 5, 6, 6, 7, 7],
+        [0, 2, 4, 6, 0, 2, 4, 6],
+        [1, 3, 5, 7, 1, 3, 5, 7],
+        [0, 0, 2, 2, 4, 4, 6, 6],
+        [1, 1, 3, 3, 5, 5, 7, 7],
+        // Reverse within 64-bit and 32-bit groups.
+        [3, 2, 1, 0, 7, 6, 5, 4],
+        [1, 0, 3, 2, 5, 4, 7, 6],
+        // Shuffle only the low or only the high half.
+        [3, 0, 3, 1, 4, 5, 6, 7],
+        [0, 1, 2, 3, 7, 4, 7, 5],
+        // General selection.
+        [6, 3, 0, 6, 1, 7, 4, 1],
+    );
+
+    let signed = i16x8::from_array([-11, 22, -33, 44, -55, 66, i16::MIN, 88]);
+    assert_eq!(
+        signed.shuffle_consts::<6, 3, 1, 4, 0, 6, 5, 2>(),
+        i16x8::from_array([i16::MIN, 44, 22, -55, -11, i16::MIN, 66, -33])
+    );
+}
+
+#[test]
 fn test_shuffle_const_n8_64bit() {
     let array = [21, 32, 43, 54, 65, 76, 1 << 63, u64::MAX];
     let simd = u64x8::from_array(array);

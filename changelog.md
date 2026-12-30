@@ -27,6 +27,9 @@
 * [#467](https://github.com/Lokathor/wide/pull/467): Add `shuffle_consts`
   function to `u32x8`, `i32x8`, `f32x8`
 
+* [#473](https://github.com/Lokathor/wide/pull/473): Add `shuffle_consts`
+  function to `u16x8`, `i16x8`
+
 * [#461](https://github.com/Lokathor/wide/pull/461),
   [#463](https://github.com/Lokathor/wide/pull/463): Add SIMD integer functions
   `count_ones`, `count_zeros`

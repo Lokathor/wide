@@ -1361,6 +1361,104 @@ safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl u16x8 {
     #[inline]
+    pub(crate) fn shuffle_consts_backend<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+    >(
+        self,
+    ) -> Self {
+        if const { I0 == 0 && I1 == 1 && I2 == 2 && I3 == 3 && I4 == 4 && I5 == 5 && I6 == 6 && I7 == 7 }
+        {
+            return self;
+        }
+
+        #[cfg(all(
+            target_feature = "neon",
+            target_arch = "aarch64",
+            target_endian = "little",
+        ))]
+        let byte_indices = const {
+            let lanes = [I0, I1, I2, I3, I4, I5, I6, I7];
+            let mut bytes = [0; 16];
+            let mut lane = 0;
+            while lane < 8 {
+                bytes[2 * lane] = (2 * lanes[lane]) as u8;
+                bytes[2 * lane + 1] = bytes[2 * lane] + 1;
+                lane += 1;
+            }
+            u8x16::from_array(bytes)
+        };
+
+        pick! {
+          if #[cfg(all(
+            target_feature = "neon",
+            target_arch = "aarch64",
+            target_endian = "little",
+          ))] {
+            // Older compilers need these cases to avoid table lookups.
+            let value = self.0;
+            let pairs = vreinterpretq_u32_u16(value);
+            Self(match const { [I0, I1, I2, I3, I4, I5, I6, I7] } {
+              // Broadcasts.
+              [0, 0, 0, 0, 0, 0, 0, 0] => vdupq_laneq_u16::<0>(value),
+              [1, 1, 1, 1, 1, 1, 1, 1] => vdupq_laneq_u16::<1>(value),
+              [2, 2, 2, 2, 2, 2, 2, 2] => vdupq_laneq_u16::<2>(value),
+              [3, 3, 3, 3, 3, 3, 3, 3] => vdupq_laneq_u16::<3>(value),
+              [4, 4, 4, 4, 4, 4, 4, 4] => vdupq_laneq_u16::<4>(value),
+              [5, 5, 5, 5, 5, 5, 5, 5] => vdupq_laneq_u16::<5>(value),
+              [6, 6, 6, 6, 6, 6, 6, 6] => vdupq_laneq_u16::<6>(value),
+              [7, 7, 7, 7, 7, 7, 7, 7] => vdupq_laneq_u16::<7>(value),
+              // Rotations.
+              [1, 2, 3, 4, 5, 6, 7, 0] => vextq_u16::<1>(value, value),
+              [2, 3, 4, 5, 6, 7, 0, 1] => vextq_u16::<2>(value, value),
+              [3, 4, 5, 6, 7, 0, 1, 2] => vextq_u16::<3>(value, value),
+              [4, 5, 6, 7, 0, 1, 2, 3] => vextq_u16::<4>(value, value),
+              [5, 6, 7, 0, 1, 2, 3, 4] => vextq_u16::<5>(value, value),
+              [6, 7, 0, 1, 2, 3, 4, 5] => vextq_u16::<6>(value, value),
+              [7, 0, 1, 2, 3, 4, 5, 6] => vextq_u16::<7>(value, value),
+              // Zips, unzips, transposes, and reverses.
+              [0, 0, 1, 1, 2, 2, 3, 3] => vzip1q_u16(value, value),
+              [4, 4, 5, 5, 6, 6, 7, 7] => vzip2q_u16(value, value),
+              [0, 2, 4, 6, 0, 2, 4, 6] => vuzp1q_u16(value, value),
+              [1, 3, 5, 7, 1, 3, 5, 7] => vuzp2q_u16(value, value),
+              [0, 0, 2, 2, 4, 4, 6, 6] => vtrn1q_u16(value, value),
+              [1, 1, 3, 3, 5, 5, 7, 7] => vtrn2q_u16(value, value),
+              [3, 2, 1, 0, 7, 6, 5, 4] => vrev64q_u16(value),
+              [1, 0, 3, 2, 5, 4, 7, 6] => vrev32q_u16(value),
+              // Broadcast, reverse, zip, unzip, or transpose whole 32-bit pairs.
+              [2, 3, 2, 3, 2, 3, 2, 3] => vreinterpretq_u16_u32(vdupq_laneq_u32::<1>(pairs)),
+              [4, 5, 4, 5, 4, 5, 4, 5] => vreinterpretq_u16_u32(vdupq_laneq_u32::<2>(pairs)),
+              [6, 7, 6, 7, 6, 7, 6, 7] => vreinterpretq_u16_u32(vdupq_laneq_u32::<3>(pairs)),
+              [0, 1, 0, 1, 0, 1, 0, 1] => vreinterpretq_u16_u32(vdupq_laneq_u32::<0>(pairs)),
+              [2, 3, 0, 1, 6, 7, 4, 5] => vreinterpretq_u16_u32(vrev64q_u32(pairs)),
+              [0, 1, 0, 1, 2, 3, 2, 3] => vreinterpretq_u16_u32(vzip1q_u32(pairs, pairs)),
+              [4, 5, 4, 5, 6, 7, 6, 7] => vreinterpretq_u16_u32(vzip2q_u32(pairs, pairs)),
+              [0, 1, 4, 5, 0, 1, 4, 5] => vreinterpretq_u16_u32(vuzp1q_u32(pairs, pairs)),
+              [2, 3, 6, 7, 2, 3, 6, 7] => vreinterpretq_u16_u32(vuzp2q_u32(pairs, pairs)),
+              [0, 1, 0, 1, 4, 5, 4, 5] => vreinterpretq_u16_u32(vtrn1q_u32(pairs, pairs)),
+              [2, 3, 2, 3, 6, 7, 6, 7] => vreinterpretq_u16_u32(vtrn2q_u32(pairs, pairs)),
+              _ => vreinterpretq_u16_u8(vqtbl1q_u8(vreinterpretq_u8_u16(value), byte_indices.0)),
+            })
+          } else if #[cfg(target_feature = "simd128")] {
+            Self(u16x8_shuffle::<I0, I1, I2, I3, I4, I5, I6, I7>(self.0, self.0))
+          } else {
+            self.shuffle(const {
+              Self::from_array([
+                I0 as u16, I1 as u16, I2 as u16, I3 as u16,
+                I4 as u16, I5 as u16, I6 as u16, I7 as u16,
+              ])
+            })
+          }
+        }
+    }
+
+    #[inline]
     pub(crate) fn from_u8x16_low_backend(u: u8x16) -> Self {
         pick! {
           if #[cfg(target_feature="sse2")] {
