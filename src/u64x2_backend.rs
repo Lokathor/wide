@@ -1083,7 +1083,7 @@ impl u64x2 {
                             target_feature = "neon",
                             target_endian = "little",
                         ))] {
-                            if const { I0 % 2 == 0 } {
+                            if const { I0.is_multiple_of(2) } {
                                 Self(vcombine_u64(vget_low_u64(lo.0), vget_high_u64(hi.0)))
                             } else {
                                 Self(vextq_u64::<1>(lo.0, hi.0))
