@@ -1252,7 +1252,7 @@ impl u32x4 {
     /// it with the ones that use it. LLVM can't see that this assembly is empty.
     #[cfg(all(target_feature = "avx", not(target_feature = "avx2")))]
     #[inline]
-    fn hide_from_llvm(self) -> Self {
+    pub(crate) fn hide_from_llvm(self) -> Self {
         let Self(mut value) = self;
         // SAFETY: Empty assembly leaves the register as it is.
         unsafe {
@@ -1292,31 +1292,15 @@ impl u32x4 {
             // LLVM can blend or rotate lanes with one instruction. For other shuffles that
             // take two, it often uses more.
             #[cfg(target_feature = "sse4.1")]
-            if const {
-              let is_one_input = I0 / 4 == I1 / 4 && I0 / 4 == I2 / 4 && I0 / 4 == I3 / 4;
-              let is_blend = I0 % 4 == 0 && I1 % 4 == 1 && I2 % 4 == 2 && I3 % 4 == 3;
-              let is_rotation = I1 == (I0 + 1) % 8 && I2 == (I0 + 2) % 8 && I3 == (I0 + 3) % 8;
-              // Rotations by two lanes only take one shuffle anyway.
-              is_blend && !is_one_input || is_rotation && I0 % 2 == 1
-            } {
+            if const { Self::is_blend_or_rotation([I0, I1, I2, I3]) } {
               let lanes: [u32; 8] = cast([a, b]);
-              let result = Self::from_array([lanes[I0], lanes[I1], lanes[I2], lanes[I3]]);
-              // LLVM would merge this with the other half of `f32x8` into a slower shuffle.
-              #[cfg(all(target_feature = "avx", not(target_feature = "avx2")))]
-              let result = result.hide_from_llvm();
-              return result;
+              return Self::from_array([lanes[I0], lanes[I1], lanes[I2], lanes[I3]]);
             }
 
             // Put the source of the first output lane first.
             let (a, b) = if const { I0 < 4 } { (a, b) } else { (b, a) };
 
-            // On AVX, LLVM would merge this with the other half of `f32x8` too, so only
-            // unchanged inputs are returned here.
-            if const {
-              let is_identity = I1 == I0 + 1 && I2 == I0 + 2 && I3 == I0 + 3;
-              I0 / 4 == I1 / 4 && I0 / 4 == I2 / 4 && I0 / 4 == I3 / 4
-              && (cfg!(not(target_feature = "avx")) || is_identity)
-            } {
+            if const { I0 / 4 == I1 / 4 && I0 / 4 == I2 / 4 && I0 / 4 == I3 / 4 } {
               return a.shuffle_consts_backend::<I0, I1, I2, I3>();
             }
 
@@ -1404,21 +1388,6 @@ impl u32x4 {
                     let high = shuffle_ps!(a.0, b.0, [I2, I2, I3, I3]);
                     shuffle_ps!(a.0, high, [I0, I1, 0, 2])
                   }
-                  // SAFETY: `vpshufd` is guaranteed with `avx`, only depends on its input and
-                  // only uses registers.
-                  #[cfg(target_feature = "avx")]
-                  [false, false, false] => unsafe {
-                    let result: __m128i;
-                    asm!(
-                      "vpshufd {result}, {value}, {immediate}",
-                      result = lateout(xmm_reg) result,
-                      value = in(xmm_reg) a.0,
-                      immediate = const { (I0 % 4) | (I1 % 4) << 2 | (I2 % 4) << 4 | (I3 % 4) << 6 },
-                      options(pure, nomem, nostack, preserves_flags),
-                    );
-                    result
-                  },
-                  #[cfg(not(target_feature = "avx"))]
                   [false, false, false] => unreachable!("covered by the previous branch"),
                 })
               } else if #[cfg(all(
@@ -1594,6 +1563,19 @@ impl u32x4 {
     /// The bit of each lane in a bitmask.
     #[allow(dead_code)]
     pub(crate) const LANE_BITS: Self = Self::from_array([1 << 0, 1 << 1, 1 << 2, 1 << 3]);
+}
+
+#[cfg(all(target_feature = "sse4.1", any(test, not(target_feature = "avx2"))))]
+impl u32x4 {
+    /// Whether `shuffle_consts_2` leaves these indices to LLVM, which can blend
+    /// or rotate lanes with one instruction.
+    pub(crate) const fn is_blend_or_rotation([i0, i1, i2, i3]: [usize; 4]) -> bool {
+        let is_one_input = i0 / 4 == i1 / 4 && i0 / 4 == i2 / 4 && i0 / 4 == i3 / 4;
+        let is_blend = i0 % 4 == 0 && i1 % 4 == 1 && i2 % 4 == 2 && i3 % 4 == 3;
+        let is_rotation = i1 == (i0 + 1) % 8 && i2 == (i0 + 2) % 8 && i3 == (i0 + 3) % 8;
+        // Rotations by two lanes only take one shuffle anyway.
+        is_blend && !is_one_input || is_rotation && i0 % 2 == 1
+    }
 }
 
 #[cfg(test)]

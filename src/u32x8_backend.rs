@@ -965,6 +965,42 @@ impl u32x8 {
         }
     }
 
+    /// One half of `shuffle_consts` on AVX without AVX2. LLVM would merge different
+    /// shuffles of the two halves into slower ones of the whole register, so this
+    /// keeps the ones that it could merge from it.
+    #[cfg(all(target_feature = "avx", not(target_feature = "avx2")))]
+    #[inline]
+    fn shuffle_half<const I0: usize, const I1: usize, const I2: usize, const I3: usize>(
+        a: u32x4,
+        b: u32x4,
+    ) -> u32x4 {
+        let is_one_input = const { I0 / 4 == I1 / 4 && I0 / 4 == I2 / 4 && I0 / 4 == I3 / 4 };
+        let is_unchanged = const { I0.is_multiple_of(4) && I1 == I0 + 1 && I2 == I0 + 2 && I3 == I0 + 3 };
+        if is_one_input && !is_unchanged {
+            let input = if const { I0 < 4 } { a } else { b };
+            let result: core::arch::x86_64::__m128i;
+            // SAFETY: `vpshufd` is guaranteed with `avx`, only depends on its input and
+            // only uses registers.
+            unsafe {
+                core::arch::asm!(
+                    "vpshufd {result}, {value}, {immediate}",
+                    result = lateout(xmm_reg) result,
+                    value = in(xmm_reg) input.0,
+                    immediate = const { (I0 % 4) | (I1 % 4) << 2 | (I2 % 4) << 4 | (I3 % 4) << 6 },
+                    options(pure, nomem, nostack, preserves_flags),
+                );
+            }
+            u32x4(result)
+        } else {
+            let result = u32x4::shuffle_consts_2::<I0, I1, I2, I3>(a, b);
+            if const { u32x4::is_blend_or_rotation([I0, I1, I2, I3]) } {
+                result.hide_from_llvm()
+            } else {
+                result
+            }
+        }
+    }
+
     #[inline]
     pub(crate) fn shuffle_consts_backend<
         const I0: usize,
@@ -1004,10 +1040,18 @@ impl u32x8 {
                   ])
                 })
               } else {
-                Self(Inner {
-                  lo: u32x4::shuffle_consts_2::<I0, I1, I2, I3>(self.0.lo, self.0.hi),
-                  hi: u32x4::shuffle_consts_2::<I4, I5, I6, I7>(self.0.lo, self.0.hi),
-                })
+                #[cfg(not(target_feature = "avx"))]
+                let [lo, hi] = [
+                  u32x4::shuffle_consts_2::<I0, I1, I2, I3>(self.0.lo, self.0.hi),
+                  u32x4::shuffle_consts_2::<I4, I5, I6, I7>(self.0.lo, self.0.hi),
+                ];
+                #[cfg(target_feature = "avx")]
+                let [lo, hi] = [
+                  Self::shuffle_half::<I0, I1, I2, I3>(self.0.lo, self.0.hi),
+                  Self::shuffle_half::<I4, I5, I6, I7>(self.0.lo, self.0.hi),
+                ];
+
+                Self(Inner { lo, hi })
               }
             }
         }
