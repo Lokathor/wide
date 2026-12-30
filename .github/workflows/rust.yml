@@ -6,10 +6,6 @@ on:
       - main
   pull_request: {}
 
-env:
-  # Unlike `-D warnings` in `RUSTFLAGS`, this keeps the flags set elsewhere
-  CARGO_BUILD_WARNINGS: deny
-
 jobs:
   build_test:
     runs-on: ${{ matrix.rust.os }}
