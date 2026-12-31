@@ -573,14 +573,17 @@ fn test_fract() {
     });
 }
 
-// Currently, `libm` FMA implementations sometimes return the wrong result, so
-// when `T::mul_add` uses `libm` as a fallback, the reference of this test is
-// incorrect. Out of the CI targets, this only happens in WASM. Disabling the
-// test is relatively safe, because the `wide` software FMA implementations do
-// not have any target-specific code.
-#[cfg(not(target_family = "wasm"))]
 #[test]
 fn test_mul_add_precise() {
+    // Currently, `libm` FMA implementations sometimes return the wrong result,
+    // so when `T::mul_add` uses `libm` as a fallback, the reference of this
+    // test is incorrect. Out of the CI targets, this only happens in WASM.
+    // Disabling the test is relatively safe, because the `wide` software FMA
+    // implementations do not have any target-specific code.
+    if cfg!(target_family = "wasm") {
+        return;
+    }
+
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[[T; N]; 3]>() {
             let expected = Simd::from_array(std::array::from_fn(|i| value[i].mul_add(a[i], b[i])));
@@ -619,14 +622,15 @@ fn test_mul_add() {
                 dbg!(value, a, b, expected_unfused, expected_fused, actual)
             );
 
-            #[cfg(any(
+            if cfg!(any(
                 all(
                     target_feature = "fma",
                     any(target_arch = "x86", target_arch = "x86_64"),
                 ),
                 all(target_feature = "neon", target_arch = "aarch64"),
-            ))]
-            assert_float_eq!(actual, expected_fused, dbg!(value, a, b));
+            )) {
+                assert_float_eq!(actual, expected_fused, dbg!(value, a, b));
+            }
         }
     });
 }
