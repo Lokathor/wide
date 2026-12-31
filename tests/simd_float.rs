@@ -593,6 +593,19 @@ fn test_mul_add_precise() {
 }
 
 #[test]
+fn test_mul_add_precise_sticky_bit() {
+    // `x * y` is just above half an ULP of `z`, so the result must round up
+    let x = f64::from_bits(((1023 + 223) << 52) | 47_453_132);
+    let y = f64::from_bits(((1023 + 223) << 52) | ((1 << 52) - 94_906_263));
+    let z = 2.0_f64.powi(500);
+
+    assert_float_eq!(
+        f64x2::splat(x).mul_add_precise(f64x2::splat(y), f64x2::splat(z)),
+        f64x2::splat(z.next_up())
+    );
+}
+
+#[test]
 fn test_mul_add() {
     for_simd_types!(|T: Float, N| {
         for [value, a, b] in fuzz_iter::<[[T; N]; 3]>() {
