@@ -965,6 +965,42 @@ impl u32x8 {
         }
     }
 
+    /// One half of `shuffle_consts` on AVX without AVX2. LLVM would merge different
+    /// shuffles of the two halves into slower ones of the whole register, so this
+    /// keeps the ones that it could merge from it.
+    #[cfg(all(target_feature = "avx", not(target_feature = "avx2")))]
+    #[inline]
+    fn shuffle_half<const I0: usize, const I1: usize, const I2: usize, const I3: usize>(
+        a: u32x4,
+        b: u32x4,
+    ) -> u32x4 {
+        let is_one_input = const { I0 / 4 == I1 / 4 && I0 / 4 == I2 / 4 && I0 / 4 == I3 / 4 };
+        let is_unchanged = const { I0.is_multiple_of(4) && I1 == I0 + 1 && I2 == I0 + 2 && I3 == I0 + 3 };
+        if is_one_input && !is_unchanged {
+            let input = if const { I0 < 4 } { a } else { b };
+            let result: __m128i;
+            // SAFETY: `vpshufd` is guaranteed with `avx`, only depends on its input and
+            // only uses registers.
+            unsafe {
+                core::arch::asm!(
+                    "vpshufd {result}, {value}, {immediate}",
+                    result = lateout(xmm_reg) result,
+                    value = in(xmm_reg) input.0,
+                    immediate = const { (I0 % 4) | (I1 % 4) << 2 | (I2 % 4) << 4 | (I3 % 4) << 6 },
+                    options(pure, nomem, nostack, preserves_flags),
+                );
+            }
+            u32x4(result)
+        } else {
+            let result = u32x4::shuffle_consts_2::<I0, I1, I2, I3>(a, b);
+            if const { u32x4::is_blend_or_rotation([I0, I1, I2, I3]) } {
+                result.hide_from_llvm()
+            } else {
+                result
+            }
+        }
+    }
+
     #[inline]
     pub(crate) fn shuffle_consts_backend<
         const I0: usize,
@@ -984,60 +1020,38 @@ impl u32x8 {
         } else {
             pick! {
               if #[cfg(target_feature="avx2")] {
-                use core::arch::asm;
-
-                let value = self.0;
-                let result: __m256i;
-                // As in u32x4, inline asm lets us compute the immediate from
-                // const parameters on stable Rust.
-                // SAFETY: AVX2 guarantees these instructions. Each asm only
-                // uses registers and always writes its output.
-                unsafe {
-                  if const {
-                    I0 < 4 && I1 < 4 && I2 < 4 && I3 < 4
-                    && I4 == I0 + 4 && I5 == I1 + 4 && I6 == I2 + 4 && I7 == I3 + 4
-                  } {
-                    // Apply the same four-lane permutation to both halves.
-                    asm!(
-                      "vpshufd {result}, {value}, {immediate}",
-                      result = lateout(ymm_reg) result,
-                      value = in(ymm_reg) value,
-                      immediate = const { I0 | I1 << 2 | I2 << 4 | I3 << 6 },
-                      options(pure, nomem, nostack, preserves_flags),
-                    );
-                  } else if const {
-                    I0.is_multiple_of(2) && I1 == I0 + 1 && I2.is_multiple_of(2) && I3 == I2 + 1
-                    && I4.is_multiple_of(2) && I5 == I4 + 1 && I6.is_multiple_of(2) && I7 == I6 + 1
-                  } {
-                    // Move whole 64-bit pairs, including across halves.
-                    asm!(
-                      "vpermq {result}, {value}, {immediate}",
-                      result = lateout(ymm_reg) result,
-                      value = in(ymm_reg) value,
-                      immediate = const { (I0 / 2) | (I2 / 2) << 2 | (I4 / 2) << 4 | (I6 / 2) << 6 },
-                      options(pure, nomem, nostack, preserves_flags),
-                    );
-                  } else if const {
-                    I0 == 0 && I1 == 0 && I2 == 0 && I3 == 0 && I4 == 0 && I5 == 0 && I6 == 0 && I7 == 0
-                  } {
-                    // Duplicate the first lane without loading indices.
-                    result = _mm256_broadcastd_epi32(_mm256_castsi256_si128(value));
-                  } else {
-                    let indices = const {
-                      Self::from_array([
-                        I0 as u32, I1 as u32, I2 as u32, I3 as u32,
-                        I4 as u32, I5 as u32, I6 as u32, I7 as u32,
-                      ])
-                    };
-                    result = _mm256_permutevar8x32_epi32(value, indices.0);
-                  }
-                }
-                Self(result)
-              } else {
-                Self(Inner {
-                  lo: u32x4::shuffle_consts_2::<I0, I1, I2, I3>(self.0.lo, self.0.hi),
-                  hi: u32x4::shuffle_consts_2::<I4, I5, I6, I7>(self.0.lo, self.0.hi),
+                // Shuffles that move whole 64-bit lanes can become `vpermq`, which must not
+                // be merged with a load, like in `u64x4`.
+                let is_vpermq = const {
+                  I0.is_multiple_of(2) && I1 == I0 + 1 && I2.is_multiple_of(2) && I3 == I2 + 1
+                  && I4.is_multiple_of(2) && I5 == I4 + 1 && I6.is_multiple_of(2) && I7 == I6 + 1
+                  && u64x4::is_vpermq([I0 / 2, I2 / 2, I4 / 2, I6 / 2])
+                };
+                let input: Self = if is_vpermq {
+                  cast(cast::<Self, u64x4>(self).hide_from_llvm())
+                } else {
+                  self
+                };
+                // LLVM replaces this with the cheapest instruction for these indices.
+                input.shuffle(const {
+                  Self::from_array([
+                    I0 as u32, I1 as u32, I2 as u32, I3 as u32,
+                    I4 as u32, I5 as u32, I6 as u32, I7 as u32,
+                  ])
                 })
+              } else {
+                #[cfg(not(target_feature = "avx"))]
+                let [lo, hi] = [
+                  u32x4::shuffle_consts_2::<I0, I1, I2, I3>(self.0.lo, self.0.hi),
+                  u32x4::shuffle_consts_2::<I4, I5, I6, I7>(self.0.lo, self.0.hi),
+                ];
+                #[cfg(target_feature = "avx")]
+                let [lo, hi] = [
+                  Self::shuffle_half::<I0, I1, I2, I3>(self.0.lo, self.0.hi),
+                  Self::shuffle_half::<I4, I5, I6, I7>(self.0.lo, self.0.hi),
+                ];
+
+                Self(Inner { lo, hi })
               }
             }
         }

@@ -1155,63 +1155,31 @@ impl u32x4 {
         } else {
             pick! {
               if #[cfg(target_feature = "sse2")] {
-                // This code path effectively calls `_mm_shuffle_epi32`, but must use
-                // inline assembly instead of the intrinsic. This operation takes an
-                // `i32` constant for indices, while we have a list of `usize`
-                // constants. The intrinsic takes the constant as a const-generic
-                // parameter, which does not let us perform the format conversion due
-                // to language limitations. However, inline assembly does support
-                // arbitrary `const` blocks for values in immediates.
-
-                use core::arch::asm;
-
-                let value: __m128i = self.0;
-                let result: __m128i;
-
-                // SAFETY:
-                // - `pshufd` is guaranteed with `sse2`
-                // - This operation is `pure` because it only depends on the input
-                // - This operation is `nomem` because it only uses registers
-                // - This operation is `nostack` because it only uses registers
-                // - `result` always gets initialized
-                #[cfg(not(target_feature = "avx"))]
-                unsafe {
-                  asm!(
-                    "pshufd {result}, {value}, {immediate}",
-                    result = lateout(xmm_reg) result,
-                    value = in(xmm_reg) value,
-                    immediate = const {
-                      let i0 = I0 as u32 % 4;
-                      let i1 = (I1 as u32 % 4) << 2;
-                      let i2 = (I2 as u32 % 4) << 4;
-                      let i3 = (I3 as u32 % 4) << 6;
-
-                      (i0 | i1 | i2 | i3).cast_signed()
-                    },
-                    options(pure, nomem, nostack),
-                  );
-                }
-                // SAFETY: same as above. The legacy encoding can stall when the upper
-                // halves of AVX registers are in use.
-                #[cfg(target_feature = "avx")]
-                unsafe {
-                  asm!(
-                    "vpshufd {result}, {value}, {immediate}",
-                    result = lateout(xmm_reg) result,
-                    value = in(xmm_reg) value,
-                    immediate = const {
-                      let i0 = I0 as u32 % 4;
-                      let i1 = (I1 as u32 % 4) << 2;
-                      let i2 = (I2 as u32 % 4) << 4;
-                      let i3 = (I3 as u32 % 4) << 6;
-
-                      (i0 | i1 | i2 | i3).cast_signed()
-                    },
-                    options(pure, nomem, nostack),
-                  );
+                // The intrinsic takes its indices as one constant, which stable Rust
+                // can't compute from generics, so every possible value is listed.
+                macro_rules! shuffle_epi32 {
+                  ($immediate:expr, $high:tt, $low:tt) => {
+                    shuffle_epi32!(@high $immediate, $high, $low)
+                  };
+                  (@high $immediate:expr, [$($high:literal)*], $low:tt) => {
+                    match const { $immediate >> 4 } {
+                      $($high => shuffle_epi32!(@low $immediate, $high, $low),)*
+                      _ => unreachable!(),
+                    }
+                  };
+                  (@low $immediate:expr, $high:literal, [$($low:literal)*]) => {
+                    match const { $immediate & 15 } {
+                      $($low => _mm_shuffle_epi32::<{ $high << 4 | $low }>(self.0),)*
+                      _ => unreachable!(),
+                    }
+                  };
                 }
 
-                Self(result)
+                Self(shuffle_epi32!(
+                  (I0 % 4) | (I1 % 4) << 2 | (I2 % 4) << 4 | (I3 % 4) << 6,
+                  [0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15],
+                  [0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15]
+                ))
               } else if #[cfg(all(
                 target_feature = "neon",
                 target_arch = "aarch64",
@@ -1219,6 +1187,7 @@ impl u32x4 {
               ))] {
                 match const { [I0 % 4, I1 % 4, I2 % 4, I3 % 4] } {
                   // Special case for duplicate
+                  [0, 0, 0, 0] => Self(vdupq_laneq_u32::<0>(self.0)),
                   [1, 1, 1, 1] => Self(vdupq_laneq_u32::<1>(self.0)),
                   [2, 2, 2, 2] => Self(vdupq_laneq_u32::<2>(self.0)),
                   [3, 3, 3, 3] => Self(vdupq_laneq_u32::<3>(self.0)),
@@ -1279,6 +1248,23 @@ impl u32x4 {
         }
     }
 
+    /// Returns the same vector, but keeps LLVM from merging the operation that made
+    /// it with the ones that use it. LLVM can't see that this assembly is empty.
+    #[cfg(all(target_feature = "avx", not(target_feature = "avx2")))]
+    #[inline]
+    pub(crate) fn hide_from_llvm(self) -> Self {
+        let Self(mut value) = self;
+        // SAFETY: Empty assembly leaves the register as it is.
+        unsafe {
+            core::arch::asm!(
+                "/* {0} */",
+                inout(xmm_reg) value,
+                options(pure, nomem, nostack, preserves_flags),
+            );
+        }
+        Self(value)
+    }
+
     /// Selects four lanes from the concatenation of `a` and `b`.
     #[cfg(any(test, not(target_feature = "avx2")))]
     #[inline]
@@ -1303,6 +1289,14 @@ impl u32x4 {
             // The compiler picks the best instructions for each selection.
             Self(u32x4_shuffle::<I0, I1, I2, I3>(a.0, b.0))
           } else {
+            // LLVM can blend or rotate lanes with one instruction. For other shuffles that
+            // take two, it often uses more.
+            #[cfg(target_feature = "sse4.1")]
+            if const { Self::is_blend_or_rotation([I0, I1, I2, I3]) } {
+              let lanes: [u32; 8] = cast([a, b]);
+              return Self::from_array([lanes[I0], lanes[I1], lanes[I2], lanes[I3]]);
+            }
+
             // Put the source of the first output lane first.
             let (a, b) = if const { I0 < 4 } { (a, b) } else { (b, a) };
 
@@ -1356,10 +1350,10 @@ impl u32x4 {
                 }
 
                 match const { [I0 % 4, I1 % 4, I2 % 4, I3 % 4] } {
-                  [0, 0, 1, 1] if const { I0 / 4 == I2 / 4 && I1 / 4 == I3 / 4 } => {
+                  [0, 0, 1, 1] if const { I0 / 4 != I1 / 4 && I0 / 4 == I2 / 4 && I1 / 4 == I3 / 4 } => {
                     return Self(_mm_unpacklo_epi32(a.0, b.0));
                   }
-                  [2, 2, 3, 3] if const { I0 / 4 == I2 / 4 && I1 / 4 == I3 / 4 } => {
+                  [2, 2, 3, 3] if const { I0 / 4 != I1 / 4 && I0 / 4 == I2 / 4 && I1 / 4 == I3 / 4 } => {
                     return Self(_mm_unpackhi_epi32(a.0, b.0));
                   }
                   _ => {}
@@ -1569,6 +1563,19 @@ impl u32x4 {
     /// The bit of each lane in a bitmask.
     #[allow(dead_code)]
     pub(crate) const LANE_BITS: Self = Self::from_array([1 << 0, 1 << 1, 1 << 2, 1 << 3]);
+}
+
+#[cfg(all(target_feature = "sse4.1", any(test, not(target_feature = "avx2"))))]
+impl u32x4 {
+    /// Whether `shuffle_consts_2` leaves these indices to LLVM, which can blend
+    /// or rotate lanes with one instruction.
+    pub(crate) const fn is_blend_or_rotation([i0, i1, i2, i3]: [usize; 4]) -> bool {
+        let is_one_input = i0 / 4 == i1 / 4 && i0 / 4 == i2 / 4 && i0 / 4 == i3 / 4;
+        let is_blend = i0 % 4 == 0 && i1 % 4 == 1 && i2 % 4 == 2 && i3 % 4 == 3;
+        let is_rotation = i1 == (i0 + 1) % 8 && i2 == (i0 + 2) % 8 && i3 == (i0 + 3) % 8;
+        // Rotations by two lanes only take one shuffle anyway.
+        is_blend && !is_one_input || is_rotation && i0 % 2 == 1
+    }
 }
 
 #[cfg(test)]

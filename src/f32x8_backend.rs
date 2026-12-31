@@ -1833,6 +1833,69 @@ impl f32x8 {
         }
     }
 
+    /// Returns the same vector, but keeps LLVM from merging the operation that made
+    /// it with the ones that use it. LLVM can't see that this assembly is empty.
+    #[cfg(all(target_feature = "avx", not(target_feature = "avx2")))]
+    #[inline]
+    fn hide_from_llvm(self) -> Self {
+        let Self(mut value) = self;
+        // SAFETY: Empty assembly leaves the register as it is.
+        unsafe {
+            core::arch::asm!(
+                "/* {0} */",
+                inout(ymm_reg) value,
+                options(pure, nomem, nostack, preserves_flags),
+            );
+        }
+        Self(value)
+    }
+
+    #[inline]
+    pub(crate) fn shuffle_consts_backend<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+    >(
+        self,
+    ) -> Self {
+        // `u32x8` consists of two 128-bit halves here. If both need the same shuffle
+        // with the halves swapped, it's cheaper to shuffle the whole register.
+        #[cfg(all(target_feature = "avx", not(target_feature = "avx2")))]
+        if const { I4 == I0 ^ 4 && I5 == I1 ^ 4 && I6 == I2 ^ 4 && I7 == I3 ^ 4 } {
+            const fn mask(is_set: bool) -> f32 {
+                if is_set { f32::from_bits(u32::MAX) } else { 0.0 }
+            }
+            let is_from_other_half = const {
+                let [m0, m1, m2, m3] = [mask(I0 >= 4), mask(I1 >= 4), mask(I2 >= 4), mask(I3 >= 4)];
+                Self::from_array([m0, m1, m2, m3, m0, m1, m2, m3])
+            };
+            // `_mm256_permutevar_ps` only reads the low two bits of each index.
+            let indices = const {
+                let [i0, i1, i2, i3] = [I0 as u32, I1 as u32, I2 as u32, I3 as u32];
+                u32x8::from_array([i0, i1, i2, i3, i0, i1, i2, i3])
+            };
+            // LLVM merges these into the cheapest instructions for these indices.
+            let mut same = Self(_mm256_permutevar_ps(self.0, cast(indices)));
+            if const { I0 >= 4 && I1 >= 4 && I2 >= 4 && I3 >= 4 } {
+                // LLVM would merge swapping the halves with a load, which then also waits
+                // for an unrelated register.
+                same = same.hide_from_llvm();
+            }
+            let other = Self(_mm256_permute2f128_ps::<0x01>(same.0, same.0));
+            return is_from_other_half.select(other, same);
+        }
+
+        Self::from_bits(
+            self.to_bits()
+                .shuffle_consts::<I0, I1, I2, I3, I4, I5, I6, I7>(),
+        )
+    }
+
     #[inline]
     pub(crate) fn from_i32x8_backend(v: i32x8) -> Self {
         pick! {

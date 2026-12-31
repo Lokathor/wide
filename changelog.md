@@ -75,6 +75,9 @@
   AVX2 and AVX-512 for types with four or eight 64-bit lanes, and
   `interleave_low` and `interleave_high` on AVX2 for types with eight of them
 
+* [#480](https://github.com/Lokathor/wide/pull/480): Speed up `shuffle_consts` on
+  x86 for types with four or eight 32-bit lanes
+
 * [#419](https://github.com/Lokathor/wide/pull/419): Speed up `to_bitmask` on
   `simd128` for `u16x16`, `u16x32`, `u32x8`, `u32x16`, `u64x4`, `u64x8` and the
   float types built on them
