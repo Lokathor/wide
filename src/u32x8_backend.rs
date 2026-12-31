@@ -978,7 +978,7 @@ impl u32x8 {
         let is_unchanged = const { I0.is_multiple_of(4) && I1 == I0 + 1 && I2 == I0 + 2 && I3 == I0 + 3 };
         if is_one_input && !is_unchanged {
             let input = if const { I0 < 4 } { a } else { b };
-            let result: core::arch::x86_64::__m128i;
+            let result: __m128i;
             // SAFETY: `vpshufd` is guaranteed with `avx`, only depends on its input and
             // only uses registers.
             unsafe {
