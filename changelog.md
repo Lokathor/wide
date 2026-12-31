@@ -33,7 +33,8 @@
 * [#477](https://github.com/Lokathor/wide/pull/477): Add `shuffle_consts`
   function to `u8x16`, `i8x16`
 
-* #NNN: Add `shuffle_consts` function to `u16x16`, `i16x16`
+* [#482](https://github.com/Lokathor/wide/pull/482): Add `shuffle_consts`
+  function to `u16x16`, `i16x16`
 
 * [#461](https://github.com/Lokathor/wide/pull/461),
   [#463](https://github.com/Lokathor/wide/pull/463): Add SIMD integer functions
