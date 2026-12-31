@@ -945,5 +945,86 @@ impl u16x16 {
           }
         }
     }
+
+    #[inline]
+    pub(crate) fn shuffle_consts_backend<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+        const I8: usize,
+        const I9: usize,
+        const I10: usize,
+        const I11: usize,
+        const I12: usize,
+        const I13: usize,
+        const I14: usize,
+        const I15: usize,
+    >(
+        self,
+    ) -> Self {
+        // Scalar builds can leave the full-width shuffle out of line.
+        if const {
+            matches!(
+                [I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15],
+                [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+            )
+        } {
+            return self;
+        }
+
+        #[cfg(all(target_feature = "sse2", not(target_feature = "ssse3")))]
+        {
+            // Keep each output in a 128-bit shuffle when it reads only one half.
+            // The full-width scalar fallback can otherwise emit many lane moves.
+            const fn source_half(indices: [usize; 8]) -> Option<usize> {
+                let half = indices[0] / 8;
+                let mut i = 1;
+                while i < indices.len() {
+                    if indices[i] / 8 != half {
+                        return None;
+                    }
+                    i += 1;
+                }
+                Some(half)
+            }
+
+            if let (Some(lo), Some(hi)) = const {
+                (
+                    source_half([I0, I1, I2, I3, I4, I5, I6, I7]),
+                    source_half([I8, I9, I10, I11, I12, I13, I14, I15]),
+                )
+            } {
+                let halves: [u16x8; 2] = cast(self);
+                return cast([
+                    halves[lo].shuffle(const {
+                        u16x8::from_array([
+                            I0 as u16 % 8, I1 as u16 % 8, I2 as u16 % 8, I3 as u16 % 8,
+                            I4 as u16 % 8, I5 as u16 % 8, I6 as u16 % 8, I7 as u16 % 8,
+                        ])
+                    }),
+                    halves[hi].shuffle(const {
+                        u16x8::from_array([
+                            I8 as u16 % 8, I9 as u16 % 8, I10 as u16 % 8, I11 as u16 % 8,
+                            I12 as u16 % 8, I13 as u16 % 8, I14 as u16 % 8, I15 as u16 % 8,
+                        ])
+                    }),
+                ]);
+            }
+        }
+
+        self.shuffle(const {
+            Self::from_array([
+                I0 as u16, I1 as u16, I2 as u16, I3 as u16,
+                I4 as u16, I5 as u16, I6 as u16, I7 as u16,
+                I8 as u16, I9 as u16, I10 as u16, I11 as u16,
+                I12 as u16, I13 as u16, I14 as u16, I15 as u16,
+            ])
+        })
+    }
 }
 }
