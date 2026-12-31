@@ -977,54 +977,23 @@ impl u16x16 {
             return self;
         }
 
-        #[cfg(all(target_feature = "sse2", not(target_feature = "ssse3")))]
-        {
-            // Keep each output in a 128-bit shuffle when it reads only one half.
-            // The full-width scalar fallback can otherwise emit many lane moves.
-            const fn source_half(indices: [usize; 8]) -> Option<usize> {
-                let half = indices[0] / 8;
-                let mut i = 1;
-                while i < indices.len() {
-                    if indices[i] / 8 != half {
-                        return None;
-                    }
-                    i += 1;
-                }
-                Some(half)
-            }
-
-            if let (Some(lo), Some(hi)) = const {
-                (
-                    source_half([I0, I1, I2, I3, I4, I5, I6, I7]),
-                    source_half([I8, I9, I10, I11, I12, I13, I14, I15]),
-                )
-            } {
-                let halves: [u16x8; 2] = cast(self);
-                return cast([
-                    halves[lo].shuffle(const {
-                        u16x8::from_array([
-                            I0 as u16 % 8, I1 as u16 % 8, I2 as u16 % 8, I3 as u16 % 8,
-                            I4 as u16 % 8, I5 as u16 % 8, I6 as u16 % 8, I7 as u16 % 8,
-                        ])
-                    }),
-                    halves[hi].shuffle(const {
-                        u16x8::from_array([
-                            I8 as u16 % 8, I9 as u16 % 8, I10 as u16 % 8, I11 as u16 % 8,
-                            I12 as u16 % 8, I13 as u16 % 8, I14 as u16 % 8, I15 as u16 % 8,
-                        ])
-                    }),
-                ]);
-            }
-        }
-
-        self.shuffle(const {
-            Self::from_array([
+        pick! {
+          if #[cfg(target_feature = "avx2")] {
+            self.shuffle(const {
+              Self::from_array([
                 I0 as u16, I1 as u16, I2 as u16, I3 as u16,
                 I4 as u16, I5 as u16, I6 as u16, I7 as u16,
                 I8 as u16, I9 as u16, I10 as u16, I11 as u16,
                 I12 as u16, I13 as u16, I14 as u16, I15 as u16,
-            ])
-        })
+              ])
+            })
+          } else {
+            Self(Inner {
+              lo: u16x8::shuffle_consts_2::<I0, I1, I2, I3, I4, I5, I6, I7>(self.0.lo, self.0.hi),
+              hi: u16x8::shuffle_consts_2::<I8, I9, I10, I11, I12, I13, I14, I15>(self.0.lo, self.0.hi),
+            })
+          }
+        }
     }
 }
 }

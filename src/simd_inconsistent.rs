@@ -27,7 +27,7 @@ impl f32x4 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<const I0: usize, const I1: usize, const I2: usize, const I3: usize>(
@@ -80,7 +80,7 @@ impl f32x8 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<
@@ -184,7 +184,7 @@ impl f64x2 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<const I0: usize, const I1: usize>(self) -> Self {
@@ -218,7 +218,7 @@ impl f64x4 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<const I0: usize, const I1: usize, const I2: usize, const I3: usize>(
@@ -249,7 +249,7 @@ impl f64x8 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<
@@ -308,7 +308,7 @@ impl i8x16 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I15]]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<
@@ -578,7 +578,7 @@ impl i16x8 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I7]]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<
@@ -705,7 +705,7 @@ impl i16x16 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I15]]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<
@@ -809,7 +809,7 @@ impl i32x4 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<const I0: usize, const I1: usize, const I2: usize, const I3: usize>(
@@ -851,7 +851,7 @@ impl i32x8 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<
@@ -919,7 +919,7 @@ impl i64x2 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<const I0: usize, const I1: usize>(self) -> Self {
@@ -944,7 +944,7 @@ impl i64x4 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<const I0: usize, const I1: usize, const I2: usize, const I3: usize>(
@@ -971,7 +971,7 @@ impl i64x8 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<
@@ -1007,7 +1007,7 @@ impl u8x16 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I15]]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<
@@ -1189,7 +1189,7 @@ impl u16x8 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I7]]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<
@@ -1258,7 +1258,7 @@ impl u16x16 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I15]]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<
@@ -1312,7 +1312,7 @@ impl u32x4 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<const I0: usize, const I1: usize, const I2: usize, const I3: usize>(
@@ -1372,7 +1372,7 @@ impl u32x8 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<
@@ -1454,7 +1454,7 @@ impl u64x2 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<const I0: usize, const I1: usize>(self) -> Self {
@@ -1491,7 +1491,7 @@ impl u64x4 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<const I0: usize, const I1: usize, const I2: usize, const I3: usize>(
@@ -1532,7 +1532,7 @@ impl u64x8 {
     ///
     /// If an index is out of bounds, compilation fails.
     ///
-    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]`.
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
     #[inline]
     #[must_use]
     pub fn shuffle_consts<
