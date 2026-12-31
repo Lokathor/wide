@@ -1821,6 +1821,117 @@ fn test_shuffle_const_n16_8bit() {
 }
 
 #[test]
+fn test_shuffle_const_n16_16bit() {
+    let array = [
+        0x0102,
+        0x1234,
+        0x2345,
+        0x3456,
+        0x4567,
+        0x5678,
+        0x6789,
+        0x789a,
+        0x89ab,
+        0x9abc,
+        0xabcd,
+        0xbcde,
+        0xcdef,
+        0xdef0,
+        0xef01,
+        u16::MAX,
+    ];
+    let simd = u16x16::from_array(array);
+
+    macro_rules! permutations {
+        ($([$($index:literal),+]),+ $(,)?) => {$(
+            assert_eq!(
+                simd.shuffle_consts::<$($index),+>().to_array(),
+                [$(array[$index]),+],
+                "indices {:?}", [$($index),+],
+            );
+        )+};
+    }
+    permutations!(
+        // Identity.
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        // Swap halves.
+        [8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
+        // Broadcast from the low half.
+        [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+        // Broadcast from the high half.
+        [
+            11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11
+        ],
+        // Select both outputs from the low half.
+        [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7],
+        // Select both outputs from the high half.
+        [8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15],
+        // Permute each half independently.
+        [3, 2, 1, 0, 7, 6, 5, 4, 10, 11, 12, 13, 14, 15, 8, 9],
+        // Repeat and omit lanes within each half.
+        [3, 6, 1, 3, 7, 5, 2, 6, 12, 9, 14, 11, 9, 15, 15, 8],
+        // Reverse all lanes.
+        [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+        // Reverse within each half.
+        [7, 6, 5, 4, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8],
+        // Rotate left by one lane.
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0],
+        // Rotate right by one lane.
+        [15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+        // Zip the two halves.
+        [0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15],
+        // Unzip even and odd lanes.
+        [0, 2, 4, 6, 8, 10, 12, 14, 1, 3, 5, 7, 9, 11, 13, 15],
+        // Use the low half and a mixed half.
+        [0, 1, 2, 3, 4, 5, 6, 7, 13, 7, 0, 13, 1, 15, 4, 1],
+        // Use a mixed half and the high half.
+        [13, 7, 0, 13, 1, 15, 4, 1, 8, 9, 10, 11, 12, 13, 14, 15],
+        // Use both halves with repeated indices.
+        [13, 7, 0, 13, 1, 15, 4, 1, 8, 3, 14, 2, 12, 6, 5, 10],
+    );
+
+    let signed = i16x16::from_array([
+        -11,
+        22,
+        -33,
+        44,
+        -55,
+        66,
+        i16::MIN,
+        88,
+        99,
+        -100,
+        101,
+        -102,
+        103,
+        -104,
+        105,
+        i16::MAX,
+    ]);
+    assert_eq!(
+        signed.shuffle_consts::<6, 3, 15, 4, 0, 6, 5, 2, 13, 8, 9, 7, 1, 10, 12, 11>(),
+        i16x16::from_array([
+            i16::MIN,
+            44,
+            i16::MAX,
+            -55,
+            -11,
+            i16::MIN,
+            66,
+            -33,
+            -104,
+            99,
+            -100,
+            88,
+            22,
+            101,
+            103,
+            -102,
+        ])
+    );
+}
+
+#[test]
 fn test_shuffle_const_n8_64bit() {
     let array = [21, 32, 43, 54, 65, 76, 1 << 63, u64::MAX];
     let simd = u64x8::from_array(array);
