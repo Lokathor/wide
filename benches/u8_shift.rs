@@ -1,4 +1,3 @@
-#![feature(stmt_expr_attributes)]
 use std::{hint::black_box, time::Instant};
 use wide::{u8x16, u8x32, u8x64};
 
@@ -17,67 +16,71 @@ fn manual_bench(mut f: impl FnMut()) -> f64 {
 
 #[inline(always)]
 fn bench_shift<T: Copy + Default>(width: &str, prefix: &str, op: fn(T, u32) -> T) {
-    let measure = #[inline(always)]
-    |bounded| {
-        // Small RNG for shifts.
-        let mut state = 1u32;
-        let mut next_shift = #[inline(always)]
-        || -> u32 {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            state ^= state >> 15;
-            if bounded { state % 8 } else { state % 16 }
-        };
+    let measure = {
+        #[inline(always)]
+        |bounded| {
+            // Small RNG for shifts.
+            let mut state = 1u32;
+            let mut next_shift = {
+                #[inline(always)]
+                || -> u32 {
+                    state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    state ^= state >> 15;
+                    if bounded { state % 8 } else { state % 16 }
+                }
+            };
 
-        // A single shift for sequential operations.
-        let reused_sequential = manual_bench(
-            #[inline(always)]
-            || {
-                let mut v = T::default();
-                let r = next_shift();
-                for _ in 0..ITS {
-                    v = black_box(op(v, r));
-                }
-                black_box(v);
-            },
-        );
-        // A single shift for parallel operations.
-        let reused_parallel = manual_bench(
-            #[inline(always)]
-            || {
-                let r = next_shift();
-                for _ in 0..ITS {
-                    black_box(op(black_box(T::default()), r));
-                }
-            },
-        );
-        // A random shift per sequential operation.
-        let random_sequential = manual_bench(
-            #[inline(always)]
-            || {
-                let mut v = T::default();
-                for _ in 0..ITS {
+            // A single shift for sequential operations.
+            let reused_sequential = manual_bench(
+                #[inline(always)]
+                || {
+                    let mut v = T::default();
                     let r = next_shift();
-                    v = black_box(op(v, r));
-                }
-                black_box(v);
-            },
-        );
-        // A random shift per parallel operation.
-        let random_parallel = manual_bench(
-            #[inline(always)]
-            || {
-                for _ in 0..ITS {
+                    for _ in 0..ITS {
+                        v = black_box(op(v, r));
+                    }
+                    black_box(v);
+                },
+            );
+            // A single shift for parallel operations.
+            let reused_parallel = manual_bench(
+                #[inline(always)]
+                || {
                     let r = next_shift();
-                    black_box(op(black_box(T::default()), r));
-                }
-            },
-        );
-        [
-            reused_sequential,
-            reused_parallel,
-            random_sequential,
-            random_parallel,
-        ]
+                    for _ in 0..ITS {
+                        black_box(op(black_box(T::default()), r));
+                    }
+                },
+            );
+            // A random shift per sequential operation.
+            let random_sequential = manual_bench(
+                #[inline(always)]
+                || {
+                    let mut v = T::default();
+                    for _ in 0..ITS {
+                        let r = next_shift();
+                        v = black_box(op(v, r));
+                    }
+                    black_box(v);
+                },
+            );
+            // A random shift per parallel operation.
+            let random_parallel = manual_bench(
+                #[inline(always)]
+                || {
+                    for _ in 0..ITS {
+                        let r = next_shift();
+                        black_box(op(black_box(T::default()), r));
+                    }
+                },
+            );
+            [
+                reused_sequential,
+                reused_parallel,
+                random_sequential,
+                random_parallel,
+            ]
+        }
     };
     let in_bounds = measure(true);
     let out_of_bounds = measure(false);

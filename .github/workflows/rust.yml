@@ -311,9 +311,16 @@ jobs:
         env: { RUSTFLAGS: "-C target-feature=+avx2,+fma" }
         run: cargo clippy --target i686-pc-windows-msvc --all-features
 
-      # Documentation is probably not worth to check for multiple target
-      # configurations
+      # Documentation, tests and benchmarks are probably not worth to check for
+      # multiple target configurations. Doing so would probably make
+      # `check_warnings` the bottleneck of CI.
+
       - name: "`cargo doc` on `x86_64`"
         run: cargo doc --target x86_64-unknown-linux-gnu
       - name: "`cargo doc` on `x86_64` with all Cargo features"
         run: cargo doc --target x86_64-unknown-linux-gnu --all-features
+
+      - name: "`cargo clippy --all-targets` on `x86_64`"
+        run: cargo clippy --all-targets --target x86_64-unknown-linux-gnu
+      - name: "`cargo clippy --all-targets` on `x86_64` with all Cargo features"
+        run: cargo clippy --all-targets --target x86_64-unknown-linux-gnu --all-features
