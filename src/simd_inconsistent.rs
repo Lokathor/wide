@@ -436,6 +436,55 @@ impl i8x16 {
 /// The following functionality exists only for [`i8x32`], or only for
 /// particular types inconsistently.
 impl i8x32 {
+    /// Returns a SIMD vector whose elements are selected from `self` using
+    /// constant indices.
+    ///
+    /// If an index is out of bounds, compilation fails.
+    ///
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
+    #[inline]
+    #[must_use]
+    pub fn shuffle_consts<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+        const I8: usize,
+        const I9: usize,
+        const I10: usize,
+        const I11: usize,
+        const I12: usize,
+        const I13: usize,
+        const I14: usize,
+        const I15: usize,
+        const I16: usize,
+        const I17: usize,
+        const I18: usize,
+        const I19: usize,
+        const I20: usize,
+        const I21: usize,
+        const I22: usize,
+        const I23: usize,
+        const I24: usize,
+        const I25: usize,
+        const I26: usize,
+        const I27: usize,
+        const I28: usize,
+        const I29: usize,
+        const I30: usize,
+        const I31: usize,
+    >(
+        self,
+    ) -> Self {
+        self.cast_unsigned()
+            .shuffle_consts::<I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15, I16, I17, I18, I19, I20, I21, I22, I23, I24, I25, I26, I27, I28, I29, I30, I31>()
+            .cast_signed()
+    }
+
     /// Returns a new vector with lanes selected from the lanes of the first input
     /// vector a specified in the second input vector `rhs`.
     /// The indices i in range `[0, 15]` select the i-th element of `self`. For
@@ -1126,6 +1175,88 @@ impl u8x16 {
 /// The following functionality exists only for [`u8x32`], or only for
 /// particular types inconsistently.
 impl u8x32 {
+    /// Returns a SIMD vector whose elements are selected from `self` using
+    /// constant indices.
+    ///
+    /// If an index is out of bounds, compilation fails.
+    ///
+    /// Equivalent to `[self[I0], self[I1], ..., self[I{N-1}]]`.
+    #[inline]
+    #[must_use]
+    pub fn shuffle_consts<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+        const I8: usize,
+        const I9: usize,
+        const I10: usize,
+        const I11: usize,
+        const I12: usize,
+        const I13: usize,
+        const I14: usize,
+        const I15: usize,
+        const I16: usize,
+        const I17: usize,
+        const I18: usize,
+        const I19: usize,
+        const I20: usize,
+        const I21: usize,
+        const I22: usize,
+        const I23: usize,
+        const I24: usize,
+        const I25: usize,
+        const I26: usize,
+        const I27: usize,
+        const I28: usize,
+        const I29: usize,
+        const I30: usize,
+        const I31: usize,
+    >(
+        self,
+    ) -> Self {
+        const {
+            assert!(I0 < 32);
+            assert!(I1 < 32);
+            assert!(I2 < 32);
+            assert!(I3 < 32);
+            assert!(I4 < 32);
+            assert!(I5 < 32);
+            assert!(I6 < 32);
+            assert!(I7 < 32);
+            assert!(I8 < 32);
+            assert!(I9 < 32);
+            assert!(I10 < 32);
+            assert!(I11 < 32);
+            assert!(I12 < 32);
+            assert!(I13 < 32);
+            assert!(I14 < 32);
+            assert!(I15 < 32);
+            assert!(I16 < 32);
+            assert!(I17 < 32);
+            assert!(I18 < 32);
+            assert!(I19 < 32);
+            assert!(I20 < 32);
+            assert!(I21 < 32);
+            assert!(I22 < 32);
+            assert!(I23 < 32);
+            assert!(I24 < 32);
+            assert!(I25 < 32);
+            assert!(I26 < 32);
+            assert!(I27 < 32);
+            assert!(I28 < 32);
+            assert!(I29 < 32);
+            assert!(I30 < 32);
+            assert!(I31 < 32);
+        }
+
+        self.shuffle_consts_backend::<I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15, I16, I17, I18, I19, I20, I21, I22, I23, I24, I25, I26, I27, I28, I29, I30, I31>()
+    }
+
     /// Returns a new vector with lanes selected from the lanes of the first input
     /// vector a specified in the second input vector `rhs`.
     /// The indices i in range `[0, 15]` select the i-th element of `self`. For

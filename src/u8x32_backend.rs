@@ -971,6 +971,72 @@ impl u8x32 {
             combined_high,
         )
     }
+
+    #[inline]
+    pub(crate) fn shuffle_consts_backend<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+        const I8: usize,
+        const I9: usize,
+        const I10: usize,
+        const I11: usize,
+        const I12: usize,
+        const I13: usize,
+        const I14: usize,
+        const I15: usize,
+        const I16: usize,
+        const I17: usize,
+        const I18: usize,
+        const I19: usize,
+        const I20: usize,
+        const I21: usize,
+        const I22: usize,
+        const I23: usize,
+        const I24: usize,
+        const I25: usize,
+        const I26: usize,
+        const I27: usize,
+        const I28: usize,
+        const I29: usize,
+        const I30: usize,
+        const I31: usize,
+    >(
+        self,
+    ) -> Self {
+        // Scalar builds can leave the full-width shuffle out of line.
+        if const {
+            matches!(
+                [I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15, I16, I17, I18, I19, I20, I21, I22, I23, I24, I25, I26, I27, I28, I29, I30, I31],
+                [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
+            )
+        } {
+            return self;
+        }
+
+        pick! {
+          if #[cfg(target_feature = "avx2")] {
+            self.shuffle(const {
+              Self::from_array([
+                I0 as u8, I1 as u8, I2 as u8, I3 as u8, I4 as u8, I5 as u8, I6 as u8, I7 as u8,
+                I8 as u8, I9 as u8, I10 as u8, I11 as u8, I12 as u8, I13 as u8, I14 as u8, I15 as u8,
+                I16 as u8, I17 as u8, I18 as u8, I19 as u8, I20 as u8, I21 as u8, I22 as u8, I23 as u8,
+                I24 as u8, I25 as u8, I26 as u8, I27 as u8, I28 as u8, I29 as u8, I30 as u8, I31 as u8,
+              ])
+            })
+          } else {
+            Self(Inner {
+              lo: u8x16::shuffle_consts_2::<I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15>(self.0.lo, self.0.hi),
+              hi: u8x16::shuffle_consts_2::<I16, I17, I18, I19, I20, I21, I22, I23, I24, I25, I26, I27, I28, I29, I30, I31>(self.0.lo, self.0.hi),
+            })
+          }
+        }
+    }
 }
 }
 
