@@ -1776,6 +1776,8 @@ impl u8x16 {
 safe_target_feature! {
 // Internal helpers and backend of inconsistent functions.
 impl u8x16 {
+    // Wrap indices modulo sixteen so shuffle_consts_2 can pass its concatenated
+    // indices through unchanged on stable Rust.
     #[inline]
     pub(crate) fn shuffle_consts_backend<
         const I0: usize,
@@ -1799,12 +1801,25 @@ impl u8x16 {
     ) -> Self {
         if const {
             matches!(
-                [I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15],
+                [
+                    I0 % 16, I1 % 16, I2 % 16, I3 % 16, I4 % 16, I5 % 16, I6 % 16, I7 % 16,
+                    I8 % 16, I9 % 16, I10 % 16, I11 % 16, I12 % 16, I13 % 16, I14 % 16, I15 % 16,
+                ],
                 [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
             )
         } {
             return self;
         }
+
+        #[cfg(not(target_feature = "simd128"))]
+        let lanes = const {
+            [
+                (I0 % 16) as u8, (I1 % 16) as u8, (I2 % 16) as u8, (I3 % 16) as u8,
+                (I4 % 16) as u8, (I5 % 16) as u8, (I6 % 16) as u8, (I7 % 16) as u8,
+                (I8 % 16) as u8, (I9 % 16) as u8, (I10 % 16) as u8, (I11 % 16) as u8,
+                (I12 % 16) as u8, (I13 % 16) as u8, (I14 % 16) as u8, (I15 % 16) as u8,
+            ]
+        };
 
         pick! {
           if #[cfg(all(
@@ -1814,7 +1829,7 @@ impl u8x16 {
           ))] {
             // Older compilers need these cases to avoid table lookups.
             let value = self.0;
-            Self(match const { [I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15] } {
+            Self(match lanes {
               // Broadcasts.
               [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] => vdupq_laneq_u8::<0>(value),
               [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] => vdupq_laneq_u8::<1>(value),
@@ -1859,31 +1874,221 @@ impl u8x16 {
               [7, 6, 5, 4, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8] => vrev64q_u8(value),
               [3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12] => vrev32q_u8(value),
               [1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14] => vrev16q_u8(value),
-              _ => {
-                let indices = const {
+              _ => vqtbl1q_u8(value, Self::from_array(lanes).0),
+            })
+          } else if #[cfg(target_feature = "simd128")] {
+            Self(u8x16_shuffle::<
+                I0, I1, I2, I3, I4, I5, I6, I7,
+                I8, I9, I10, I11, I12, I13, I14, I15,
+            >(self.0, self.0))
+          } else {
+            self.shuffle(Self::from_array(lanes))
+          }
+        }
+    }
+
+    /// Selects sixteen lanes from the concatenation of `a` and `b`.
+    #[cfg(any(test, not(target_feature = "avx2")))]
+    #[inline]
+    pub(crate) fn shuffle_consts_2<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+        const I8: usize,
+        const I9: usize,
+        const I10: usize,
+        const I11: usize,
+        const I12: usize,
+        const I13: usize,
+        const I14: usize,
+        const I15: usize,
+    >(
+        a: Self,
+        b: Self,
+    ) -> Self {
+        const {
+            assert!(I0 < 32);
+            assert!(I1 < 32);
+            assert!(I2 < 32);
+            assert!(I3 < 32);
+            assert!(I4 < 32);
+            assert!(I5 < 32);
+            assert!(I6 < 32);
+            assert!(I7 < 32);
+            assert!(I8 < 32);
+            assert!(I9 < 32);
+            assert!(I10 < 32);
+            assert!(I11 < 32);
+            assert!(I12 < 32);
+            assert!(I13 < 32);
+            assert!(I14 < 32);
+            assert!(I15 < 32);
+        }
+
+        pick! {
+          if #[cfg(target_feature = "simd128")] {
+            Self(u8x16_shuffle::<
+                I0, I1, I2, I3, I4, I5, I6, I7,
+                I8, I9, I10, I11, I12, I13, I14, I15,
+            >(a.0, b.0))
+          } else {
+            if const {
+                I0 / 16 == I1 / 16 && I0 / 16 == I2 / 16 && I0 / 16 == I3 / 16 &&
+                I0 / 16 == I4 / 16 && I0 / 16 == I5 / 16 && I0 / 16 == I6 / 16 && I0 / 16 == I7 / 16 &&
+                I0 / 16 == I8 / 16 && I0 / 16 == I9 / 16 && I0 / 16 == I10 / 16 && I0 / 16 == I11 / 16 &&
+                I0 / 16 == I12 / 16 && I0 / 16 == I13 / 16 && I0 / 16 == I14 / 16 && I0 / 16 == I15 / 16
+            } {
+                let input = if const { I0 < 16 } { a } else { b };
+                return input.shuffle_consts_backend::<
+                    I0, I1, I2, I3, I4, I5, I6, I7,
+                    I8, I9, I10, I11, I12, I13, I14, I15,
+                >();
+            }
+
+            pick! {
+              if #[cfg(all(
+                target_feature = "neon",
+                target_arch = "aarch64",
+                target_endian = "little",
+              ))] {
+                // Put the source of the first output lane first.
+                let (a, b) = if const { I0 < 16 } { (a, b) } else { (b, a) };
+                let lanes = const {
+                  [
+                    (I0 % 16) as u8, (I1 ^ (I0 & 16)) as u8,
+                    (I2 ^ (I0 & 16)) as u8, (I3 ^ (I0 & 16)) as u8,
+                    (I4 ^ (I0 & 16)) as u8, (I5 ^ (I0 & 16)) as u8,
+                    (I6 ^ (I0 & 16)) as u8, (I7 ^ (I0 & 16)) as u8,
+                    (I8 ^ (I0 & 16)) as u8, (I9 ^ (I0 & 16)) as u8,
+                    (I10 ^ (I0 & 16)) as u8, (I11 ^ (I0 & 16)) as u8,
+                    (I12 ^ (I0 & 16)) as u8, (I13 ^ (I0 & 16)) as u8,
+                    (I14 ^ (I0 & 16)) as u8, (I15 ^ (I0 & 16)) as u8,
+                  ]
+                };
+                // Older compilers need these cases to avoid table lookups.
+                Self(match lanes {
+                  // Rotations.
+                  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] => vextq_u8::<1>(a.0, b.0),
+                  [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] => vextq_u8::<2>(a.0, b.0),
+                  [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] => vextq_u8::<3>(a.0, b.0),
+                  [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] => vextq_u8::<4>(a.0, b.0),
+                  [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] => vextq_u8::<5>(a.0, b.0),
+                  [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] => vextq_u8::<6>(a.0, b.0),
+                  [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22] => vextq_u8::<7>(a.0, b.0),
+                  [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] => vextq_u8::<8>(a.0, b.0),
+                  [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] => vextq_u8::<9>(a.0, b.0),
+                  [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25] => vextq_u8::<10>(a.0, b.0),
+                  [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26] => vextq_u8::<11>(a.0, b.0),
+                  [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27] => vextq_u8::<12>(a.0, b.0),
+                  [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28] => vextq_u8::<13>(a.0, b.0),
+                  [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29] => vextq_u8::<14>(a.0, b.0),
+                  [15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30] => vextq_u8::<15>(a.0, b.0),
+                  // Zips, unzips, and transposes.
+                  [0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23] => vzip1q_u8(a.0, b.0),
+                  [8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31] => vzip2q_u8(a.0, b.0),
+                  [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30] => vuzp1q_u8(a.0, b.0),
+                  [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31] => vuzp2q_u8(a.0, b.0),
+                  [0, 16, 2, 18, 4, 20, 6, 22, 8, 24, 10, 26, 12, 28, 14, 30] => vtrn1q_u8(a.0, b.0),
+                  [1, 17, 3, 19, 5, 21, 7, 23, 9, 25, 11, 27, 13, 29, 15, 31] => vtrn2q_u8(a.0, b.0),
+                  _ => [a, b].shuffle(Self::from_array(lanes)).0,
+                })
+              } else if #[cfg(any(
+                target_feature = "ssse3",
+                all(target_feature = "neon", target_arch = "aarch64"),
+              ))] {
+                [a, b].shuffle(const {
                   Self::from_array([
                     I0 as u8, I1 as u8, I2 as u8, I3 as u8,
                     I4 as u8, I5 as u8, I6 as u8, I7 as u8,
                     I8 as u8, I9 as u8, I10 as u8, I11 as u8,
                     I12 as u8, I13 as u8, I14 as u8, I15 as u8,
                   ])
-                };
-                vqtbl1q_u8(value, indices.0)
+                })
+              } else {
+                // Without a byte lookup instruction, `shuffle` can stay a function call.
+                // LLVM turns constant lane indices into moves and unpacks.
+                let lanes: [u8; 32] = cast([a, b]);
+                Self::from_array([
+                  lanes[I0], lanes[I1], lanes[I2], lanes[I3],
+                  lanes[I4], lanes[I5], lanes[I6], lanes[I7],
+                  lanes[I8], lanes[I9], lanes[I10], lanes[I11],
+                  lanes[I12], lanes[I13], lanes[I14], lanes[I15],
+                ])
               }
-            })
-          } else if #[cfg(target_feature = "simd128")] {
-            Self(u8x16_shuffle::<I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15>(self.0, self.0))
-          } else {
-            self.shuffle(const {
-              Self::from_array([
-                I0 as u8, I1 as u8, I2 as u8, I3 as u8,
-                I4 as u8, I5 as u8, I6 as u8, I7 as u8,
-                I8 as u8, I9 as u8, I10 as u8, I11 as u8,
-                I12 as u8, I13 as u8, I14 as u8, I15 as u8,
-              ])
-            })
+            }
           }
         }
     }
 }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::u8x16;
+
+    #[test]
+    fn test_shuffle_consts_2() {
+        let lanes = core::array::from_fn::<_, 32, _>(|i| (i as u8).wrapping_mul(0x13));
+        let a = u8x16::from_array(lanes[..16].try_into().unwrap());
+        let b = u8x16::from_array(lanes[16..].try_into().unwrap());
+
+        macro_rules! permutations {
+            ($([$($index:literal),+]),+ $(,)?) => {$(
+                assert_eq!(
+                    u8x16::shuffle_consts_2::<$($index),+>(a, b).to_array(),
+                    [$(lanes[$index]),+],
+                    "indices {:?}", [$($index),+],
+                );
+            )+};
+        }
+        permutations!(
+            // Single source a or b.
+            [3, 1, 0, 2, 6, 4, 7, 5, 12, 9, 14, 11, 9, 15, 15, 8],
+            [
+                19, 17, 16, 18, 22, 20, 23, 21, 28, 25, 30, 27, 25, 31, 31, 24
+            ],
+            [
+                16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31
+            ],
+            // Both sources, without a special case.
+            [2, 16, 31, 5, 5, 27, 0, 17, 21, 7, 6, 29, 4, 10, 1, 17],
+            [18, 0, 15, 21, 21, 11, 16, 1, 5, 23, 22, 13, 20, 26, 17, 1],
+            // Rotations, alternating which input comes first.
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 0, 1],
+            [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
+            [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 0, 1, 2, 3],
+            [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+            [22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 0, 1, 2, 3, 4, 5],
+            [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22],
+            [24, 25, 26, 27, 28, 29, 30, 31, 0, 1, 2, 3, 4, 5, 6, 7],
+            [
+                9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+            ],
+            [26, 27, 28, 29, 30, 31, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+            [
+                11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26
+            ],
+            [28, 29, 30, 31, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+            [
+                13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28
+            ],
+            [30, 31, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+            [
+                15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30
+            ],
+            // Zips, unzips, and transposes, in both input orders.
+            [0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23],
+            [24, 8, 25, 9, 26, 10, 27, 11, 28, 12, 29, 13, 30, 14, 31, 15],
+            [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30],
+            [17, 19, 21, 23, 25, 27, 29, 31, 1, 3, 5, 7, 9, 11, 13, 15],
+            [0, 16, 2, 18, 4, 20, 6, 22, 8, 24, 10, 26, 12, 28, 14, 30],
+            [17, 1, 19, 3, 21, 5, 23, 7, 25, 9, 27, 11, 29, 13, 31, 15],
+        );
+    }
 }
