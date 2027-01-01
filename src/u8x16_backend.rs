@@ -1801,7 +1801,10 @@ impl u8x16 {
     ) -> Self {
         if const {
             matches!(
-                [I0 % 16, I1 % 16, I2 % 16, I3 % 16, I4 % 16, I5 % 16, I6 % 16, I7 % 16, I8 % 16, I9 % 16, I10 % 16, I11 % 16, I12 % 16, I13 % 16, I14 % 16, I15 % 16],
+                [
+                    I0 % 16, I1 % 16, I2 % 16, I3 % 16, I4 % 16, I5 % 16, I6 % 16, I7 % 16,
+                    I8 % 16, I9 % 16, I10 % 16, I11 % 16, I12 % 16, I13 % 16, I14 % 16, I15 % 16,
+                ],
                 [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
             )
         } {
@@ -1874,7 +1877,10 @@ impl u8x16 {
               _ => vqtbl1q_u8(value, Self::from_array(lanes).0),
             })
           } else if #[cfg(target_feature = "simd128")] {
-            Self(u8x16_shuffle::<I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15>(self.0, self.0))
+            Self(u8x16_shuffle::<
+                I0, I1, I2, I3, I4, I5, I6, I7,
+                I8, I9, I10, I11, I12, I13, I14, I15,
+            >(self.0, self.0))
           } else {
             self.shuffle(Self::from_array(lanes))
           }
@@ -1926,7 +1932,10 @@ impl u8x16 {
 
         pick! {
           if #[cfg(target_feature = "simd128")] {
-            Self(u8x16_shuffle::<I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15>(a.0, b.0))
+            Self(u8x16_shuffle::<
+                I0, I1, I2, I3, I4, I5, I6, I7,
+                I8, I9, I10, I11, I12, I13, I14, I15,
+            >(a.0, b.0))
           } else {
             if const {
                 I0 / 16 == I1 / 16 && I0 / 16 == I2 / 16 && I0 / 16 == I3 / 16 &&
@@ -1935,7 +1944,10 @@ impl u8x16 {
                 I0 / 16 == I12 / 16 && I0 / 16 == I13 / 16 && I0 / 16 == I14 / 16 && I0 / 16 == I15 / 16
             } {
                 let input = if const { I0 < 16 } { a } else { b };
-                return input.shuffle_consts_backend::<I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15>();
+                return input.shuffle_consts_backend::<
+                    I0, I1, I2, I3, I4, I5, I6, I7,
+                    I8, I9, I10, I11, I12, I13, I14, I15,
+                >();
             }
 
             pick! {
@@ -1948,10 +1960,14 @@ impl u8x16 {
                 let (a, b) = if const { I0 < 16 } { (a, b) } else { (b, a) };
                 let lanes = const {
                   [
-                    (I0 % 16) as u8, (I1 ^ (I0 & 16)) as u8, (I2 ^ (I0 & 16)) as u8, (I3 ^ (I0 & 16)) as u8,
-                    (I4 ^ (I0 & 16)) as u8, (I5 ^ (I0 & 16)) as u8, (I6 ^ (I0 & 16)) as u8, (I7 ^ (I0 & 16)) as u8,
-                    (I8 ^ (I0 & 16)) as u8, (I9 ^ (I0 & 16)) as u8, (I10 ^ (I0 & 16)) as u8, (I11 ^ (I0 & 16)) as u8,
-                    (I12 ^ (I0 & 16)) as u8, (I13 ^ (I0 & 16)) as u8, (I14 ^ (I0 & 16)) as u8, (I15 ^ (I0 & 16)) as u8,
+                    (I0 % 16) as u8, (I1 ^ (I0 & 16)) as u8,
+                    (I2 ^ (I0 & 16)) as u8, (I3 ^ (I0 & 16)) as u8,
+                    (I4 ^ (I0 & 16)) as u8, (I5 ^ (I0 & 16)) as u8,
+                    (I6 ^ (I0 & 16)) as u8, (I7 ^ (I0 & 16)) as u8,
+                    (I8 ^ (I0 & 16)) as u8, (I9 ^ (I0 & 16)) as u8,
+                    (I10 ^ (I0 & 16)) as u8, (I11 ^ (I0 & 16)) as u8,
+                    (I12 ^ (I0 & 16)) as u8, (I13 ^ (I0 & 16)) as u8,
+                    (I14 ^ (I0 & 16)) as u8, (I15 ^ (I0 & 16)) as u8,
                   ]
                 };
                 // Older compilers need these cases to avoid table lookups.
