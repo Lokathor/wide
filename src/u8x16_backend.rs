@@ -2034,8 +2034,9 @@ mod tests {
     #[test]
     fn test_shuffle_consts_2() {
         let lanes = core::array::from_fn::<_, 32, _>(|i| (i as u8).wrapping_mul(0x13));
-        let a = u8x16::from_array(lanes[..16].try_into().unwrap());
-        let b = u8x16::from_array(lanes[16..].try_into().unwrap());
+        let (chunks, _) = lanes.as_chunks::<16>();
+        let a = u8x16::from_array(chunks[0]);
+        let b = u8x16::from_array(chunks[1]);
 
         macro_rules! permutations {
             ($([$($index:literal),+]),+ $(,)?) => {$(
