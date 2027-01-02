@@ -1507,48 +1507,12 @@ impl u16x8 {
             }
 
             pick! {
-              if #[cfg(all(
-                target_feature = "neon",
-                target_arch = "aarch64",
-                target_endian = "little",
-              ))] {
-                // Put the source of the first output lane first.
-                let (a, b) = if const { I0 < 8 } { (a, b) } else { (b, a) };
-                let lanes = const {
-                  [
-                    (I0 % 8) as u16, (I1 ^ (I0 & 8)) as u16, (I2 ^ (I0 & 8)) as u16, (I3 ^ (I0 & 8)) as u16,
-                    (I4 ^ (I0 & 8)) as u16, (I5 ^ (I0 & 8)) as u16, (I6 ^ (I0 & 8)) as u16, (I7 ^ (I0 & 8)) as u16,
-                  ]
-                };
-                // Older compilers need these cases to avoid table lookups.
-                Self(match lanes {
-                  // Rotations.
-                  [1, 2, 3, 4, 5, 6, 7, 8] => vextq_u16::<1>(a.0, b.0),
-                  [2, 3, 4, 5, 6, 7, 8, 9] => vextq_u16::<2>(a.0, b.0),
-                  [3, 4, 5, 6, 7, 8, 9, 10] => vextq_u16::<3>(a.0, b.0),
-                  [4, 5, 6, 7, 8, 9, 10, 11] => vextq_u16::<4>(a.0, b.0),
-                  [5, 6, 7, 8, 9, 10, 11, 12] => vextq_u16::<5>(a.0, b.0),
-                  [6, 7, 8, 9, 10, 11, 12, 13] => vextq_u16::<6>(a.0, b.0),
-                  [7, 8, 9, 10, 11, 12, 13, 14] => vextq_u16::<7>(a.0, b.0),
-                  // Zips, unzips, and transposes.
-                  [0, 8, 1, 9, 2, 10, 3, 11] => vzip1q_u16(a.0, b.0),
-                  [4, 12, 5, 13, 6, 14, 7, 15] => vzip2q_u16(a.0, b.0),
-                  [0, 2, 4, 6, 8, 10, 12, 14] => vuzp1q_u16(a.0, b.0),
-                  [1, 3, 5, 7, 9, 11, 13, 15] => vuzp2q_u16(a.0, b.0),
-                  [0, 8, 2, 10, 4, 12, 6, 14] => vtrn1q_u16(a.0, b.0),
-                  [1, 9, 3, 11, 5, 13, 7, 15] => vtrn2q_u16(a.0, b.0),
-                  _ => [a, b].shuffle(Self::from_array(lanes)).0,
-                })
-              } else if #[cfg(any(
+              if #[cfg(any(
                 target_feature = "ssse3",
                 all(target_feature = "neon", target_arch = "aarch64"),
               ))] {
-                [a, b].shuffle(const {
-                  Self::from_array([
-                    I0 as u16, I1 as u16, I2 as u16, I3 as u16,
-                    I4 as u16, I5 as u16, I6 as u16, I7 as u16,
-                  ])
-                })
+                let (a, b) = if const { I0 < 8 } { (a, b) } else { (b, a) };
+                Self::shuffle_consts_with_two_sources::<I0, I1, I2, I3, I4, I5, I6, I7>(a, b)
               } else {
                 // Without a byte lookup instruction, `shuffle` can stay a function call.
                 // LLVM turns constant lane indices into moves and unpacks.
@@ -1559,6 +1523,139 @@ impl u16x8 {
                 ])
               }
             }
+          }
+        }
+    }
+
+    // The first output lane comes from `a`. Keep the lane pattern const so the
+    // NEON match folds even when this is called from another crate.
+    #[cfg(all(
+        any(test, not(target_feature = "avx2")),
+        any(target_feature = "ssse3", all(target_feature = "neon", target_arch = "aarch64")),
+    ))]
+    #[inline]
+    fn shuffle_consts_with_two_sources<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+    >(
+        a: Self,
+        b: Self,
+    ) -> Self {
+        let lanes = const {
+            let indices = [I0, I1, I2, I3, I4, I5, I6, I7];
+            let mut lanes = [0; 8];
+            let mut i = 0;
+            while i < 8 {
+                let index = indices[i];
+                let base = if index / 8 == I0 / 8 { 0 } else { 8 };
+                lanes[i] = (base + index % 8) as u16;
+                i += 1;
+            }
+            lanes
+        };
+        pick! {
+          if #[cfg(all(
+            target_feature = "neon",
+            target_arch = "aarch64",
+            target_endian = "little",
+          ))] {
+            // Older compilers need these cases to avoid table lookups.
+            Self(match lanes {
+              // Rotations.
+              [1, 2, 3, 4, 5, 6, 7, 8] => vextq_u16::<1>(a.0, b.0),
+              [2, 3, 4, 5, 6, 7, 8, 9] => vextq_u16::<2>(a.0, b.0),
+              [3, 4, 5, 6, 7, 8, 9, 10] => vextq_u16::<3>(a.0, b.0),
+              [4, 5, 6, 7, 8, 9, 10, 11] => vextq_u16::<4>(a.0, b.0),
+              [5, 6, 7, 8, 9, 10, 11, 12] => vextq_u16::<5>(a.0, b.0),
+              [6, 7, 8, 9, 10, 11, 12, 13] => vextq_u16::<6>(a.0, b.0),
+              [7, 8, 9, 10, 11, 12, 13, 14] => vextq_u16::<7>(a.0, b.0),
+              // Zips, unzips, and transposes.
+              [0, 8, 1, 9, 2, 10, 3, 11] => vzip1q_u16(a.0, b.0),
+              [4, 12, 5, 13, 6, 14, 7, 15] => vzip2q_u16(a.0, b.0),
+              [0, 2, 4, 6, 8, 10, 12, 14] => vuzp1q_u16(a.0, b.0),
+              [1, 3, 5, 7, 9, 11, 13, 15] => vuzp2q_u16(a.0, b.0),
+              [0, 8, 2, 10, 4, 12, 6, 14] => vtrn1q_u16(a.0, b.0),
+              [1, 9, 3, 11, 5, 13, 7, 15] => vtrn2q_u16(a.0, b.0),
+              _ => [a, b].shuffle(Self::from_array(lanes)).0,
+            })
+          } else {
+            [a, b].shuffle(Self::from_array(lanes))
+          }
+        }
+    }
+
+    /// Selects eight lanes from the concatenation of four inputs.
+    #[cfg(any(test, not(target_feature = "avx2")))]
+    #[inline]
+    pub(crate) fn shuffle_consts_4<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+    >(
+        inputs: [Self; 4],
+    ) -> Self {
+        const {
+            assert!(I0 < 32);
+            assert!(I1 < 32);
+            assert!(I2 < 32);
+            assert!(I3 < 32);
+            assert!(I4 < 32);
+            assert!(I5 < 32);
+            assert!(I6 < 32);
+            assert!(I7 < 32);
+        }
+        #[cfg(not(target_feature = "simd128"))]
+        let other_sources = const {
+            let indices = [I0, I1, I2, I3, I4, I5, I6, I7];
+            let mut sources = 0u8;
+            let mut i = 0;
+            while i < 8 {
+                sources |= 1 << (indices[i] / 8);
+                i += 1;
+            }
+            sources & !(1 << (I0 / 8))
+        };
+        #[cfg(not(target_feature = "simd128"))]
+        if other_sources == 0 {
+            return inputs[I0 / 8].shuffle_consts_backend::<I0, I1, I2, I3, I4, I5, I6, I7>();
+        }
+
+        pick! {
+          if #[cfg(any(
+            target_feature = "ssse3",
+            all(target_feature = "neon", target_arch = "aarch64"),
+          ))] {
+            if other_sources.is_power_of_two() {
+                // Put the source of the first output lane first, as in shuffle_consts_2.
+                let a = inputs[I0 / 8];
+                let b = inputs[other_sources.trailing_zeros() as usize];
+                return Self::shuffle_consts_with_two_sources::<I0, I1, I2, I3, I4, I5, I6, I7>(a, b);
+            }
+
+            inputs.shuffle(const {
+              Self::from_array([
+                I0 as u16, I1 as u16, I2 as u16, I3 as u16,
+                I4 as u16, I5 as u16, I6 as u16, I7 as u16,
+              ])
+            })
+          } else {
+            // Constant lane indexing lets LLVM lower this to moves or shuffles.
+            let lanes: [u16; 32] = cast(inputs);
+            Self::from_array([
+              lanes[I0], lanes[I1], lanes[I2], lanes[I3],
+              lanes[I4], lanes[I5], lanes[I6], lanes[I7],
+            ])
           }
         }
     }
@@ -1713,6 +1810,33 @@ mod tests {
             [1, 3, 5, 7, 9, 11, 13, 15],
             [0, 8, 2, 10, 4, 12, 6, 14],
             [1, 9, 3, 11, 5, 13, 7, 15],
+        );
+    }
+
+    #[test]
+    fn test_shuffle_consts_4() {
+        let lanes = core::array::from_fn::<_, 32, _>(|i| (i as u16 + 1) * 0x123);
+        let inputs =
+            core::array::from_fn(|i| u16x8::from_array(lanes[i * 8..][..8].try_into().unwrap()));
+
+        macro_rules! permutations {
+            ($([$($index:literal),+]),+ $(,)?) => {$(
+                assert_eq!(
+                    u16x8::shuffle_consts_4::<$($index),+>(inputs).to_array(),
+                    [$(lanes[$index]),+],
+                    "indices {:?}", [$($index),+],
+                );
+            )+};
+        }
+        permutations!(
+            // Rotate within the last input.
+            [27, 28, 29, 30, 31, 24, 25, 26],
+            // Rotate from the first input into the third.
+            [3, 4, 5, 6, 7, 16, 17, 18],
+            // Zip the third input with the first.
+            [16, 0, 17, 1, 18, 2, 19, 3],
+            // Mix all four inputs.
+            [2, 16, 31, 5, 11, 27, 0, 17],
         );
     }
 }

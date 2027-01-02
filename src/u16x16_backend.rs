@@ -946,6 +946,8 @@ impl u16x16 {
         }
     }
 
+    // On AVX2, wrap indices modulo sixteen so shuffle_consts_2 can pass its
+    // concatenated indices through unchanged on stable Rust.
     #[inline]
     pub(crate) fn shuffle_consts_backend<
         const I0: usize,
@@ -970,8 +972,14 @@ impl u16x16 {
         // Scalar builds can leave the full-width shuffle out of line.
         if const {
             matches!(
-                [I0, I1, I2, I3, I4, I5, I6, I7, I8, I9, I10, I11, I12, I13, I14, I15],
-                [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+                [
+                    I0 % 16, I1 % 16, I2 % 16, I3 % 16, I4 % 16, I5 % 16, I6 % 16, I7 % 16,
+                    I8 % 16, I9 % 16, I10 % 16, I11 % 16, I12 % 16, I13 % 16, I14 % 16, I15 % 16,
+                ],
+                [
+                    0, 1, 2, 3, 4, 5, 6, 7,
+                    8, 9, 10, 11, 12, 13, 14, 15,
+                ]
             )
         } {
             return self;
@@ -981,10 +989,8 @@ impl u16x16 {
           if #[cfg(target_feature = "avx2")] {
             self.shuffle(const {
               Self::from_array([
-                I0 as u16, I1 as u16, I2 as u16, I3 as u16,
-                I4 as u16, I5 as u16, I6 as u16, I7 as u16,
-                I8 as u16, I9 as u16, I10 as u16, I11 as u16,
-                I12 as u16, I13 as u16, I14 as u16, I15 as u16,
+                (I0 % 16) as u16, (I1 % 16) as u16, (I2 % 16) as u16, (I3 % 16) as u16, (I4 % 16) as u16, (I5 % 16) as u16, (I6 % 16) as u16, (I7 % 16) as u16,
+                (I8 % 16) as u16, (I9 % 16) as u16, (I10 % 16) as u16, (I11 % 16) as u16, (I12 % 16) as u16, (I13 % 16) as u16, (I14 % 16) as u16, (I15 % 16) as u16,
               ])
             })
           } else {
@@ -995,5 +1001,116 @@ impl u16x16 {
           }
         }
     }
+
+    /// Selects sixteen lanes from the concatenation of `a` and `b`.
+    #[cfg(any(test, not(target_feature = "avx512bw")))]
+    #[inline]
+    pub(crate) fn shuffle_consts_2<
+        const I0: usize,
+        const I1: usize,
+        const I2: usize,
+        const I3: usize,
+        const I4: usize,
+        const I5: usize,
+        const I6: usize,
+        const I7: usize,
+        const I8: usize,
+        const I9: usize,
+        const I10: usize,
+        const I11: usize,
+        const I12: usize,
+        const I13: usize,
+        const I14: usize,
+        const I15: usize,
+    >(
+        a: Self,
+        b: Self,
+    ) -> Self {
+        const {
+            assert!(I0 < 32);
+            assert!(I1 < 32);
+            assert!(I2 < 32);
+            assert!(I3 < 32);
+            assert!(I4 < 32);
+            assert!(I5 < 32);
+            assert!(I6 < 32);
+            assert!(I7 < 32);
+            assert!(I8 < 32);
+            assert!(I9 < 32);
+            assert!(I10 < 32);
+            assert!(I11 < 32);
+            assert!(I12 < 32);
+            assert!(I13 < 32);
+            assert!(I14 < 32);
+            assert!(I15 < 32);
+        }
+
+        pick! {
+          if #[cfg(target_feature = "avx2")] {
+            if const {
+                let half = I0 / 16;
+                half == I1 / 16 && half == I2 / 16 && half == I3 / 16 && half == I4 / 16 &&
+                half == I5 / 16 && half == I6 / 16 && half == I7 / 16 && half == I8 / 16 &&
+                half == I9 / 16 && half == I10 / 16 && half == I11 / 16 && half == I12 / 16 &&
+                half == I13 / 16 && half == I14 / 16 && half == I15 / 16
+            } {
+                let input = if const { I0 < 16 } { a } else { b };
+                return input.shuffle_consts_backend::<
+                    I0, I1, I2, I3, I4, I5, I6, I7,
+                    I8, I9, I10, I11, I12, I13, I14, I15,
+                >();
+            }
+
+            // LLVM finds cheaper instructions for constant lane indices than for
+            // the lookups and blends of a two-input `shuffle`.
+            let lanes: [u16; 32] = cast([a, b]);
+            Self::from_array([
+              lanes[I0], lanes[I1], lanes[I2], lanes[I3], lanes[I4], lanes[I5], lanes[I6], lanes[I7],
+              lanes[I8], lanes[I9], lanes[I10], lanes[I11], lanes[I12], lanes[I13], lanes[I14], lanes[I15],
+            ])
+          } else {
+            let inputs = [a.0.lo, a.0.hi, b.0.lo, b.0.hi];
+            Self(Inner {
+              lo: u16x8::shuffle_consts_4::<I0, I1, I2, I3, I4, I5, I6, I7>(inputs),
+              hi: u16x8::shuffle_consts_4::<I8, I9, I10, I11, I12, I13, I14, I15>(inputs),
+            })
+          }
+        }
+    }
 }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::u16x16;
+
+    #[test]
+    #[rustfmt::skip]
+    fn test_shuffle_consts_2() {
+        let lanes = core::array::from_fn::<_, 32, _>(|i| (i as u16 + 1) * 0x123);
+        let a = u16x16::from_array(lanes[..16].try_into().unwrap());
+        let b = u16x16::from_array(lanes[16..].try_into().unwrap());
+
+        macro_rules! permutations {
+            ($([$($index:literal),+ $(,)?]),+ $(,)?) => {$(
+                assert_eq!(
+                    u16x16::shuffle_consts_2::<$($index),+>(a, b).to_array(),
+                    [$(lanes[$index]),+],
+                    "indices {:?}", [$($index),+],
+                );
+            )+};
+        }
+        permutations!(
+            // Single source in the high half.
+            [
+                19, 17, 16, 18, 22, 20, 23, 21,
+                28, 25, 30, 27, 25, 31, 31, 24,
+            ],
+            // Both sources.
+            [
+                2, 16, 31, 5, 11, 27, 0, 17,
+                21, 7, 6, 29, 4, 10, 1, 17,
+            ],
+        );
+    }
 }
