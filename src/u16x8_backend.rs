@@ -1773,8 +1773,9 @@ mod tests {
     #[test]
     fn test_shuffle_consts_2() {
         let lanes = core::array::from_fn::<_, 16, _>(|i| (i as u16 + 1) * 0x123);
-        let a = u16x8::from_array(lanes[..8].try_into().unwrap());
-        let b = u16x8::from_array(lanes[8..].try_into().unwrap());
+        let (chunks, _) = lanes.as_chunks::<8>();
+        let a = u16x8::from_array(chunks[0]);
+        let b = u16x8::from_array(chunks[1]);
 
         macro_rules! permutations {
             ($([$($index:literal),+]),+ $(,)?) => {$(
@@ -1816,8 +1817,8 @@ mod tests {
     #[test]
     fn test_shuffle_consts_4() {
         let lanes = core::array::from_fn::<_, 32, _>(|i| (i as u16 + 1) * 0x123);
-        let inputs =
-            core::array::from_fn(|i| u16x8::from_array(lanes[i * 8..][..8].try_into().unwrap()));
+        let (chunks, _) = lanes.as_chunks::<8>();
+        let inputs = core::array::from_fn(|i| u16x8::from_array(chunks[i]));
 
         macro_rules! permutations {
             ($([$($index:literal),+]),+ $(,)?) => {$(

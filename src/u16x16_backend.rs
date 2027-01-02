@@ -1088,8 +1088,9 @@ mod tests {
     #[rustfmt::skip]
     fn test_shuffle_consts_2() {
         let lanes = core::array::from_fn::<_, 32, _>(|i| (i as u16 + 1) * 0x123);
-        let a = u16x16::from_array(lanes[..16].try_into().unwrap());
-        let b = u16x16::from_array(lanes[16..].try_into().unwrap());
+        let (chunks, _) = lanes.as_chunks::<16>();
+        let a = u16x16::from_array(chunks[0]);
+        let b = u16x16::from_array(chunks[1]);
 
         macro_rules! permutations {
             ($([$($index:literal),+ $(,)?]),+ $(,)?) => {$(
